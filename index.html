@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>재고 대조 대시보드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 물류 실무 도구 — 담담하고 정확하게, 숫자가 먼저
+   IDEA: 재고 수불부의 등식 한 줄. 업로드 카드 5장이 곧 "셀메이트 = cafe24 + 컬리 + W컨셉 + 그로잉"의 항
+   PICTURE: 초록 띠 위의 등식(업로드 슬롯) + 불일치 건수 큰 숫자
+   COLOUR and TYPE: 흰 바탕, 잉크 #0b0b10, 신호 초록 #00a862, 불일치는 적색; Space Grotesk 숫자 + Noto Sans KR
+   LAYOUT: 등식 띠 → 요약 수치 한 줄 → 탭(전체 대조 / 불일치 / 매핑 검토) → 표 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f3ec);--mute:light-dark(#5b6168,#9fb2a7);
+--line:light-dark(#e3e6e8,#1f3229);--green:#00a862;--mist:light-dark(#eafaf2,#0d2419);--band:light-dark(#00a862,#0b3a24);--bandInk:#fff;
+--red:light-dark(#d1343a,#ff7b7f);--redBg:light-dark(#fdecec,#3a1416);--amber:light-dark(#a16207,#f5c46b);--amberBg:light-dark(#fff6e0,#33270d);--card:light-dark(#fff,#0c1d15)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.num,.k b,td.n,th.n{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:600 clamp(28px,4vw,44px)/1.08 "Space Grotesk","Noto Sans KR",sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--mute);margin:0;font-size:15px}
+.eq{background:var(--band);color:var(--bandInk)}
+.terms{display:grid;grid-template-columns:minmax(0,1.25fr) 28px repeat(4,minmax(0,1fr) 22px);align-items:stretch;gap:8px}
+.terms>.op{display:flex;align-items:center;justify-content:center;font:600 26px "Space Grotesk";opacity:.85}
+.terms>.op:last-child{display:none}
+.slot{position:relative;background:rgba(255,255,255,.12);border:1.5px dashed rgba(255,255,255,.55);border-radius:14px;padding:14px 14px 12px;cursor:pointer;transition:background .15s}
+.slot:hover,.slot.drag{background:rgba(255,255,255,.22)}
+.slot.ok{border-style:solid;background:rgba(255,255,255,.16)}
+.slot.err{border-color:#ffd2d2;background:rgba(160,20,30,.35)}
+.slot input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.slot .t{font-weight:700;font-size:15px}.slot .h{font-size:13px;opacity:.85;line-height:1.35;margin-top:2px}
+.slot .q{font:600 clamp(22px,2.6vw,30px)/1.1 "Space Grotesk";margin-top:10px}
+.slot .f{font-size:13px;opacity:.9;margin-top:4px;overflow-wrap:anywhere}
+.slot.base{background:rgba(0,0,0,.14)}
+.eqfoot{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:16px;font-size:14px}
+.btn{font:500 15px "Noto Sans KR";min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7cd8ad;outline-offset:2px}
+.eq .btn{background:#fff;color:#064d2e;border:0}
+.btn.ghost{background:transparent;color:inherit;border:1px solid currentColor}
+.exin{flex:1 1 280px;font:15px "Noto Sans KR";min-height:44px;padding:0 12px;border-radius:10px;border:0;background:rgba(255,255,255,.95);color:#0b0b10}
+.noteIn{width:100%;min-width:160px;font:14px "Noto Sans KR";min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin-top:6px}
+tr.known td{background:var(--amberBg)}
+.eq label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--green)}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.k{padding:18px 16px;border-inline-start:1px solid var(--line)}.k:first-child{border:0;padding-inline-start:0}
+.k b{display:block;font-size:clamp(26px,3.4vw,40px);font-weight:600;line-height:1.1}
+.k span{color:var(--mute);font-size:14px}.k.hot b{color:var(--red)}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
+nav.tabs a{flex:none;padding:14px 16px;color:var(--mute);text-decoration:none;font-weight:500;border-bottom:3px solid transparent;min-height:44px}
+nav.tabs a.on{color:var(--ink);border-color:var(--green)}
+nav.tabs a em{font-style:normal;font-family:"Space Grotesk";background:var(--mist);color:var(--ink);border-radius:20px;padding:1px 8px;margin-inline-start:6px;font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 6px;padding:12px 0;position:sticky;top:var(--navH,50px);background:var(--bg);z-index:3}
+.view .tools:first-child{box-shadow:0 1px 0 var(--line)}
+.tools input[type=search],.tools select,.mapin{font:16px "Noto Sans KR";min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.tools input[type=search]{flex:1 1 260px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+@media(min-width:901px){.scroll{overflow:visible}.scroll th{top:calc(var(--navH,50px) + var(--toolsH,70px))}thead tr:first-child th:first-child{border-top-left-radius:12px}thead tr:first-child th:last-child{border-top-right-radius:12px}}
+@media(max-width:900px){.scroll{max-height:75vh;overflow:auto}.tools{position:static}}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{position:sticky;top:0;background:var(--mist);box-shadow:0 1px 0 var(--line);font-weight:500;font-size:13px;white-space:nowrap;z-index:1}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.bad td{background:var(--redBg)}tr.bad td.d{color:var(--red);font-weight:600}
+tr.rev td:first-child{box-shadow:inset 4px 0 var(--amber)}
+.nm{font-weight:500}.op2{color:var(--mute);font-size:13px}.bc{color:var(--mute);font-size:12px;font-family:"Space Grotesk"}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:1px 7px;margin:2px 4px 0 0;white-space:nowrap;background:var(--mist)}
+.tag.r{background:var(--amberBg);color:var(--amber)}.tag.x{background:var(--redBg);color:var(--red)}
+.cause{font-size:13px}.cause b{display:block;font-weight:500}.cause span{color:var(--mute)}
+h2{font:600 22px/1.2 "Space Grotesk","Noto Sans KR";margin:28px 0 4px}
+.note{color:var(--mute);font-size:14px;margin:0 0 10px}
+.empty{padding:40px 16px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px}
+.mapbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0 6px;background:var(--mist)}
+.mapstat{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px}.mapstat b{font-family:"Space Grotesk";font-size:20px;margin-inline-end:4px}
+.chk2{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}.chk2 input{width:20px;height:20px;accent-color:var(--green)}
+.mapcell{display:flex;gap:6px;flex-wrap:wrap}.mapin{min-width:220px;flex:1;font-size:14px;min-height:40px}
+.mini{min-height:40px;padding:0 10px;font-size:13px}
+textarea{width:100%;min-height:120px;font:13px "Space Grotesk",monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink)}
+details{margin-top:24px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-weight:500;min-height:32px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}.toast.undo{pointer-events:auto;display:flex;gap:12px;align-items:center}
+.toast button{font:600 14px "Noto Sans KR";background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;min-height:34px;padding:0 10px;cursor:pointer}
+.srcTag{font-size:12px;border-radius:6px;padding:1px 7px;white-space:nowrap}.s-manual{background:#dbeafe;color:#1e40af}.s-learned{background:var(--mist)}.s-shared{background:light-dark(#eef0f2,#1c2a23)}
+.grp td{background:var(--mist)!important;border-top:2px solid var(--line);padding-top:12px}.grp .gname{font-weight:700;font-size:15px}.grp .gsum{font-size:13px;color:var(--mute);margin-inline-start:10px}
+.gp{color:var(--red);font-weight:600}.gm{color:var(--red);font-weight:600}
+tr.ign td{opacity:.55}tr.ign td:last-child{opacity:1}.ignb{margin-top:6px}
+td.ck,th.ck{width:38px;text-align:center;padding-inline:6px}td.ck input,th.ck input{width:18px;height:18px;accent-color:var(--green);cursor:pointer}
+.bulk:disabled{opacity:.45;cursor:default}.bulkbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
+.hist-undone td{opacity:.5}.chg{font-size:13px}.chg s{color:var(--mute)}
+.view{display:none}.view.on{display:block}
+@media(max-width:980px){.terms{grid-template-columns:repeat(2,minmax(0,1fr))}.terms>.op{display:none}.slot.base{grid-column:1/-1}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.k:nth-child(4){border:0;padding-inline-start:0}}
+@media(max-width:600px){.terms{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.k{border:0!important;padding-inline-start:0}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+<header class="band eq">
+ <div class="wrap">
+  <h1>셀메이트 기본창고 재고 대조</h1>
+  <p class="sub" style="color:#e4fff1;margin-bottom:18px">셀메이트 가용재고(AT열) = cafe24 + 컬리 + W컨셉 + 그로잉세일즈 본사 — 파일 5개를 각 칸에 올리면 바로 대조합니다.</p>
+  <div class="terms" id="terms"></div>
+  <div class="eqfoot">
+   <label class="btn" style="display:inline-flex;align-items:center;position:relative;overflow:hidden">파일 한꺼번에 올리기<input id="multi" type="file" multiple accept=".csv,.xlsx,.xls" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>
+   <label class="chk"><input type="checkbox" id="skipF" checked> cafe24 재고관리 미사용(F) 품목 제외</label>
+   <label class="chk"><input type="checkbox" id="hideZero"> 전부 0인 옵션 숨기기</label>
+   <label class="chk"><input type="checkbox" id="dropLS" checked> [LS] 상품 제외</label>
+   <button class="btn ghost" id="resetAll" type="button">전체 초기화</button>
+   <span id="status" style="opacity:.9"></span>
+  </div>
+  <div class="eqfoot"><label for="exKw" style="flex:none">대조 제외 키워드</label><input id="exKw" class="exin" spellcheck="false" aria-describedby="exHelp"><span id="exHelp" style="opacity:.85;font-size:13px">쉼표로 구분 · 셀메이트·판매처 상품명에 들어가면 양쪽 모두 대조에서 뺍니다</span></div>
+ </div>
+</header>
+
+<section class="wrap" style="padding:0 max(4vw,16px)">
+ <div class="kpis" id="kpis"></div>
+</section>
+
+<nav class="tabs wrap" style="padding:0 max(4vw,16px)" aria-label="보기">
+ <a href="#all" data-v="all">전체 대조표<em id="cAll">0</em></a>
+ <a href="#mismatch" data-v="mismatch">불일치 재고<em id="cMis">0</em></a>
+ <a href="#mapping" data-v="mapping">매핑 검토<em id="cMap">0</em></a>
+ <a href="#manage" data-v="manage">매핑 관리<em id="cMg">0</em></a>
+ <a href="#perm" data-v="perm">영구 제외<em id="cPerm">0</em></a>
+</nav>
+
+<main class="wrap" style="padding:0 max(4vw,16px) 60px">
+ <div class="view" id="v-all">
+  <div class="tools">
+   <input type="search" id="qAll" placeholder="상품명·옵션·바코드 검색">
+   <select id="fAll" aria-label="필터"><option value="">전체 옵션</option><option value="bad">불일치만</option><option value="rev">추정 매핑 포함</option><option value="ok">일치만</option></select>
+   <button class="btn" data-copy="all">표 복사 (엑셀 붙여넣기용)</button>
+  </div>
+  <div id="tAll"></div>
+ </div>
+
+ <div class="view" id="v-mismatch">
+  <div class="tools">
+   <input type="search" id="qMis" placeholder="상품명·옵션·바코드 검색">
+   <select id="dMis" aria-label="차이 방향"><option value="">차이 전체 (+/−)</option><option value="plus">+ 셀메이트가 많음 (판매처 부족)</option><option value="minus">− 판매처가 많음 (오버셀 위험)</option></select>
+   <select id="fMis" aria-label="원인 필터"></select>
+   <select id="sMis" aria-label="보기 방식"><option value="grp">상품별로 묶기 · 차이 큰 상품 순</option><option value="grpName">상품별로 묶기 · 상품명 순</option><option value="opt">옵션별 · 차이 큰 순</option></select>
+   <button class="btn" data-copy="mis">불일치 목록 복사</button>
+   <button class="btn bulk" data-bulk="mis" disabled>선택 영구 제외 (<span>0</span>)</button>
+  </div>
+  <p class="note">차이 = 셀메이트 가용재고 − 판매처 합계. 차이가 클수록 위에 놓입니다. 적색 행이 등식이 맞지 않는 옵션입니다.</p>
+  <div id="tMis"></div>
+  <h2>안 봐도 됨 목록</h2>
+  <p class="note">"안 봐도 됨"을 누른 옵션은 불일치 건수·목록에서 빠지고 여기에 모입니다. 차이가 바뀌어도 계속 숨겨지니, 다시 확인하려면 <b>복구</b>를 누르세요.</p>
+  <div class="bulkbar"><button class="btn bulk" data-bulk="ign" disabled>선택 영구 제외 (<span>0</span>)</button></div>
+  <div id="tIgn"></div>
+  <h2>사유 확인된 불일치</h2>
+  <p class="note">사유를 적어 둔 옵션은 불일치 건수에서 빠지고 여기에 모입니다. 다음 파일에서 차이 수량이 달라지면 다시 위 목록으로 올라갑니다.</p>
+  <div id="tKnown"></div>
+  <h2>셀메이트에 없는 판매처 옵션</h2>
+  <p class="note">판매처에는 재고가 있는데 셀메이트 기본창고 옵션과 연결되지 않은 행입니다. 등식에 포함되지 않으므로 매핑 검토 탭에서 연결하거나 셀메이트에 옵션을 등록하세요.</p>
+  <div id="tOrphan"></div>
+ </div>
+
+ <div class="view" id="v-mapping">
+  <div class="tools">
+   <select id="fMap" aria-label="상태"><option value="todo">확인 필요 (추정 + 미매핑)</option><option value="rev">추정 매핑</option><option value="un">미매핑</option><option value="man">수동 지정</option><option value="all">판매처 전체 행</option><option value="other">대상 외 (타 브랜드·제외)</option></select>
+   <select id="cMapCh" aria-label="판매처"><option value="">모든 판매처</option><option value="c24">cafe24</option><option value="ku">컬리</option><option value="w">W컨셉</option><option value="gs">그로잉세일즈</option></select>
+   <input type="search" id="qMap" placeholder="판매처 상품명 검색">
+   <button class="btn bulk" data-bulk="map" disabled>선택 영구 제외 (<span>0</span>)</button>
+  </div>
+  <div class="mapbox">
+   <div id="mapStat" class="mapstat"></div>
+   <div class="tools" style="position:static;padding:6px 0 0;margin:0;background:transparent;box-shadow:none">
+    <label class="chk2"><input type="checkbox" id="learnOn"> 자동 매핑 결과도 누적 저장</label>
+    <button class="btn" id="mapDown" type="button">mapping.json 내려받기</button>
+    <button class="btn" id="mapExcel" type="button">엑셀 매핑표용 복사</button>
+   </div>
+   <p class="note" style="margin:8px 0 0">팀 전체에 반영하려면 내려받은 mapping.json을 깃허브 저장소에 덮어써 올리세요(Add file → Upload files). 다음부터 누가 열어도 같은 매핑이 적용됩니다.</p>
+  </div>
+  <p class="note">저장된 매핑이 먼저 적용됩니다: 수동 지정 → 공유 매핑표(mapping.json) → 자동 누적. 없을 때만 자동 규칙: ① 바코드·품목코드 ② cafe24 품목코드를 그로잉 파일로 연결 ③ 한글 상품명(셀메이트 상품메모4) ④ 영문 상품명+컬러+사이즈(한글은 용어집으로 영문 변환) ⑤ 컬러 부분일치·철자 유사도 = 추정. 오른쪽 칸에서 셀메이트 옵션을 지정하면 바코드 기준으로 저장되어, 다른 날 다른 파일을 올려도 그대로 연결됩니다.</p>
+  <div id="tMap"></div>
+  <datalist id="smList"></datalist>
+  <details>
+   <summary>매핑 백업 / 불러오기</summary>
+   <p class="note">아래는 공유·누적·수동 매핑을 합친 전체 매핑표(mapping.json 형식)입니다. 다른 PC로 옮길 때 복사해 두었다가 붙여넣고 불러오기를 누르면 수동 매핑으로 들어갑니다.</p>
+   <textarea id="mapJson" spellcheck="false"></textarea>
+   <div class="tools"><button class="btn" id="mapCopy">복사</button><button class="btn" id="mapLoad">붙여넣은 내용 불러오기</button><button class="btn" id="learnClear">자동 누적 비우기</button><button class="btn" id="mapClear">수동 매핑 전체 초기화</button></div>
+  </details>
+ </div>
+
+ <div class="view" id="v-manage">
+  <h2 style="margin-top:18px">최근 작업</h2>
+  <p class="note">매핑 검토·매핑 관리에서 누른 작업이 시간순으로 남습니다. 잘못 누른 작업은 되돌리기를 누르면 그 전 상태로 돌아갑니다.</p>
+  <div class="bulkbar"><button class="btn" id="histClear" type="button">최근 작업 모두 지우기</button><span class="op2">목록만 지워지고, 이미 적용한 매핑은 그대로 유지됩니다.</span></div>
+  <div id="tHist"></div>
+  <h2>저장된 매핑 전체</h2>
+  <p class="note">공유 매핑표(mapping.json)·자동 누적·수동 지정을 합친 목록입니다. 연결된 셀메이트 칸에 다른 옵션을 지정하면 수동 지정으로 덮어씁니다. 공유 매핑표 값은 파일을 직접 바꾸지 않고, 수동 지정으로 덮어쓴 뒤 mapping.json을 내려받아 올리면 팀 전체에 반영됩니다.</p>
+  <div class="tools">
+   <input type="search" id="qMan" placeholder="판매처 상품명·판매처 키·바코드 검색">
+   <select id="fMan" aria-label="출처"><option value="">모든 매핑</option><option value="manual">수동 지정</option><option value="learned">자동 누적</option><option value="shared">공유 매핑표</option><option value="rel">해제된 매핑</option><option value="rev">확인 필요(추정)</option><option value="stale">셀메이트에 없는 바코드</option></select>
+   <select id="cMan" aria-label="판매처"><option value="">모든 판매처</option><option>cafe24</option><option>컬리</option><option>W컨셉</option><option>그로잉</option></select>
+  </div>
+  <div class="mapbox" style="margin-top:0">
+   <p class="note" style="margin:0"><b>연결이 틀렸을 때</b> — 맞는 옵션을 알면 "다른 셀메이트 옵션 검색"에서 바로 고르세요. 모르면 <b>매핑 해제</b>를 누르면 연결이 끊기고, 매핑 검토 탭의 미매핑 목록으로 돌아가 다시 지정할 수 있습니다. 잘못 누른 해제는 "해제 취소"나 최근 작업의 되돌리기로 되돌립니다.</p>
+  </div>
+  <div id="tMan"></div>
+  <h2>제외 목록</h2>
+  <p class="note">대조에서 제외한 판매처 상품입니다(직접 제외 + 공유 매핑표의 제외). 다시 볼 필요가 없으면 <b>영구 제외</b>를 눌러 영구 제외 탭으로 보내세요. <b>복구</b>를 누르면 다시 대조 대상이 되고, 원래 연결이 있으면 그 연결로, 없으면 자동 규칙으로 찾습니다. 그래도 못 찾으면 매핑 검토 탭의 미매핑에 나타납니다.</p>
+  <div class="tools" style="position:static">
+   <input type="search" id="qEx" placeholder="제외된 상품 검색">
+   <button class="btn bulk" data-bulk="ex" disabled>선택 영구 제외 (<span>0</span>)</button>
+   <select id="cEx" aria-label="판매처"><option value="">모든 판매처</option><option>cafe24</option><option>컬리</option><option>W컨셉</option><option>그로잉</option></select>
+  </div>
+  <div id="tEx"></div>
+ </div>
+
+ <div class="view" id="v-perm">
+  <div class="mapbox" style="margin-top:18px"><p class="note" style="margin:0"><b>영구 제외</b>한 항목은 대조 계산, 불일치 재고, 매핑 검토, 매핑 관리(최근 작업 포함) 어디에도 나오지 않고 이 탭에만 모입니다. 다시 신경 써야 하면 <b>복구</b>를 누르세요. 체크박스로 여러 건을 한 번에 복구할 수 있습니다. 팀에 공유하려면 mapping.json을 내려받아 저장소에 올리면 영구 제외 목록도 함께 넘어갑니다.</p></div>
+  <h2>셀메이트 옵션</h2>
+  <p class="note">불일치 재고 탭에서 영구 제외한 셀메이트 옵션입니다. 이 옵션에 연결된 판매처 재고도 함께 빠집니다.</p>
+  <div class="bulkbar"><button class="btn bulk" data-bulk="psm" disabled>선택 복구 (<span>0</span>)</button></div>
+  <div id="tPermSm"></div>
+  <h2>판매처 상품</h2>
+  <p class="note">매핑 검토 탭·제외 목록에서 영구 제외한 판매처 상품입니다. 복구하면 매핑 관리 탭의 제외 목록으로 돌아갑니다.</p>
+  <div class="tools" style="position:static"><input type="search" id="qPerm" placeholder="판매처 상품 검색"><button class="btn bulk" data-bulk="pch" disabled>선택 복구 (<span>0</span>)</button></div>
+  <div id="tPermCh"></div>
+ </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* 재고 대조 엔진: 셀메이트 가용재고 = cafe24 + 컬리 + W컨셉 + 그로잉세일즈(본사) */
+const Engine = (() => {
+  // ---------- 한글 → 영문 용어집 (상품명/컬러) ----------
+  const KO = {
+    가디건:'CARDIGAN',골드:'GOLD',그레이:'GREY',글로우:'GLOW',내추럴:'NATURAL',네이비:'NAVY',네크리스:'NECKLACE',네클레스:'NECKLACE',목걸이:'NECKLACE',
+    넥:'NECK',니트:'KNIT',더블:'DOUBLE',데님:'DENIM',드롭:'DROP',디스트로이드:'DESTROYED',디저트:'DESERT',딥:'DEEP',라운드:'ROUND',랩:'WRAP',
+    레귤러:'REGULAR',레글런:'RAGLAN',레글란:'RAGLAN',레더:'LEATHER',레드:'RED',레오:'LEO',레이스:'LACE',로우:'LOW/RAW',롱:'LONG',리브:'RIB',리브드:'RIBBED',
+    린넨:'LINEN',릴랙스드:'RELAXED',릴렉스:'RELAXED',릴렉스드:'RELAXED',마들렌:'MADELEINE',마레:'MAREE',마쉬멜로우:'MARSHMALLOW',맥시:'MAXI',메탈:'METAL',
+    멜란지:'MELANGE',몬:'MORN',미디:'MIDI',미스트:'MIST',밀라:'MILA',밍크:'MINK',바닐라:'VANILLA',백:'BAG',밴딩:'BANDING',버뮤다:'BERMUDA',버진:'VIRGIN',
+    버터:'BUTTER',벌룬:'BALLOON',베이지:'BEIGE',벨벳:'VELVET',벨티드:'BELTED',볼드:'BOLD',볼륨:'VOLUME',볼링:'BOWLING',봄버:'BOMBER',뷔스티에:'BUSTIER',
+    브라운:'BROWN',브레스티드:'BREASTED',브이넥:'VNECK',블라우스:'BLOUSE',블랙:'BLACK',블레이저:'BLAZER',블렌디드:'BLENDED',블루:'BLUE',비터:'BITTER',
+    사이드:'SIDE',사틴:'SATIN',새틴:'SATIN',샌드:'SAND',샴페인:'CHAMPAGNE',세미:'SEMI',세트:'SET',셔츠:'SHIRT',소프트:'SOFT',소피아:'SOPHIA',숄:'SHAWL',숏:'SHORT',
+    쉘:'SHELL',스노우:'SNOW',스웨트셔츠:'SWEATSHIRT',스카프:'SCARF',스커트:'SKIRT',스트레이트:'STRAIGHT',스트레치:'STRETCH',슬리브:'SLEEVE',슬리브리스:'SLEEVELESS',
+    슬림:'SLIM',슬릿:'SLIT',시어:'SHEER',실버:'SILVER',실크:'SILK',썸머:'SUMMER',아델:'ADELE',아워글라스:'HOURGLASS',아이보리:'IVORY',애쉬:'ASH',에센셜:'ESSENTIAL',
+    에코:'FAUX',엠버:'AMBER',앰버:'AMBER',엣지:'EDGE',오닉스:'ONYX',오버사이즈드:'OVERSIZED',올리브:'OLIVE',와이드:'WIDE',우드:'WOOD',울:'WOOL',워셔블:'WASHABLE',
+    웨이비:'WAVY',이어링:'EARRINGS',귀걸이:'EARRINGS',일리아:'ILIA',자켓:'JACKET',재킷:'JACKET',저지:'JERSEY',제트:'JET',진:'JEANS',체인:'CHAIN',카라:'COLLAR',칼라:'COLLAR',
+    카멜:'CAMEL',카밀:'CAMILLE',카프리:'CAPRI',캐미솔:'CAMISOLE',캐시미어:'CASHMERE',커브드:'CURVED',컬리:'CURLY',컷아웃:'CUTOUT',코듀로이:'CORDUROY',
+    코르사쥬:'CORSAGE',코일:'COIL',코코넛:'COCONUT',코트:'COAT',코튼:'COTTON',크롭:'CROP',크리즈:'CREASE',크림:'CREAM',크링클:'CRINKLE',클레어:'CLAIRE',
+    타이:'TIE',탑:'TOP',태슬:'TASSEL',탱크:'TANK',터틀:'TURTLE',터틀넥:'TURTLENECK',테일러드:'TAILORED',텐셀:'TENCEL',트라우저:'TROUSER',트렌치:'TRENCH',
+    트리밍:'TRIMMED',트위드:'TWEED',티셔츠:'TSHIRT',파우더:'POWDER',파인:'FINE',팬츠:'PANTS',퍼:'FUR',펄:'PEARL',포그:'FOG',플레어:'FLARE',플레어드:'FLARED',
+    플루이드:'FLUID',플리츠:'PLEATS',플리티드:'PLEATED',플리츠드:'PLEATED',피티드:'FITTED',핀턱:'PINTUCK',하이넥:'HIGHNECK',하이:'HIGH',하트:'HEART',하프:'HALF',
+    핸드메이드:'HANDMADE',헤링본:'HERRINGBONE',헴:'HEM',화이트:'WHITE',핑크:'PINK',차콜:'CHARCOAL',카키:'KHAKI',그린:'GREEN',옐로우:'YELLOW',오렌지:'ORANGE',
+    퍼플:'PURPLE',민트:'MINT',라이트:'LIGHT',다크:'DARK',모카:'MOCHA',브릭:'BRICK',스페이스:'SPACE',로듐:'RHODIUM',도금:'PLATED',레오파드:'LEOPARD',
+    트라이앵글:'TRIANGLE',머플러:'MUFFLER',벨트:'BELT',로프:'ROPE',포:'FAUX',롤드:'ROLLED',풀오버:'PULLOVER',조거:'JOGGER',브러쉬드:'BRUSHED',기모:'BRUSHED',
+    플레어진:'FLAREJEANS',부츠:'BOOTS',앵클:'ANKLE',로퍼:'LOAFERS',힐:'HEELS',힐즈:'HEELS',뮬:'MULE',샌들:'SANDALS',스트랩:'STRAP',키튼:'KITTEN',
+    포인티드:'POINTED',슬라이드:'SLIDES',스칼렛:'SCARLETT',노라:'NORA',스퀘어:'SQUARE',미러:'MIRROR',문:'MOON',어반:'URBAN',프론트:'FRONT',펜슬:'PENCIL',
+    체크:'CHECK',쥬얼:'JEWEL',주얼:'JEWEL',버튼:'BUTTON',트위스트:'TWIST',패널:'PANEL',숄더:'SHOULDER',미니멀:'MINIMAL',드레스:'DRESS',원피스:'DRESS',
+    클래식:'CLASSIC',보클레:'BOUCLE',부클레:'BOUCLE',베이직:'BASIC',로건:'ROGAN',헤비:'HEAVY',워시드:'WASHED',라이즈:'RISE',스웨터:'SWEATER',
+    블랙골드:'BLACKGOLD',블랙실버:'BLACKSILVER',미스트블랙:'MISTBLACK',썸머샌드:'SUMMERSAND',탱크탑:'TANKTOP',하트넥:'HEARTNECK'
+  };
+  const SIZE_RE = /^(XXS|XS|S|M|L|XL|XXL|2XL|3XL|F|FREE|ONESIZE|OS|\d{1,3}(\.\d)?)$/;
+  const LEN = { REGULAR:1, LONG:1, SHORT:1 };
+
+  const s = v => (v == null ? '' : String(v)).trim().replace(/^="?(.*?)"?$/, '$1').trim();
+  const num = v => { const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
+  const normCode = v => s(v).replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+
+  // 한글 토큰 번역(사전 최장일치 분해). 대안값 "A/B" 지원
+  function koWord(w) {
+    if (KO[w]) return [KO[w]];
+    const out = []; let i = 0;
+    while (i < w.length) {
+      let hit = null;
+      for (let j = w.length; j > i; j--) { if (KO[w.slice(i, j)]) { hit = w.slice(i, j); break; } }
+      if (!hit) return [w];            // 모르는 단어는 한글 그대로 둠
+      out.push(KO[hit]); i += hit.length;
+    }
+    return out;
+  }
+  // 문자열 → 정규화 키 후보들(대안 단어 조합, 최대 8개)
+  function variants(str) {
+    const parts = String(str).toUpperCase().split(/([가-힣]+)/);
+    let acc = [''];
+    for (const p of parts) {
+      if (!p) continue;
+      let opts;
+      if (/^[가-힣]+$/.test(p)) {
+        const ws = koWord(p);
+        opts = ws.reduce((a, w) => { const alt = w.split('/'); const r = []; a.forEach(x => alt.forEach(y => r.push(x + y))); return r; }, ['']);
+      } else opts = [p];
+      const n = []; acc.forEach(a => opts.forEach(o => n.push(a + o))); acc = n.slice(0, 8);
+    }
+    return [...new Set(acc.map(a => a.replace(/[^A-Z0-9가-힣]/g, '')))];
+  }
+  const tr = str => variants(str)[0];
+  const koKey = str => String(str).replace(/[^가-힣A-Za-z0-9]/g, '').toUpperCase();
+
+  // 옵션 문자열 → {color, size, extra}
+  function parseOpt(raw) {
+    let t = s(raw);
+    for (let k = 0; k < 3; k++) t = t.replace(/\([^()]*\)/g, ' ');
+    const toks = t.split(/[,\/|_]/).map(x => x.trim()).filter(Boolean);
+    const r = { color: [], size: '', extra: [] };
+    for (let x of toks) {
+      if (/구매\s*약관|단일\s*상품|예약\s*배송|발송|^기본$|^일반$/.test(x)) continue;
+      const u = tr(x);
+      if (!u) continue;
+      if (u === 'ONESIZE' || u === 'FREE' || u === 'F' || u === 'OS') { r.size = 'F'; continue; }
+      if (SIZE_RE.test(u)) { r.size = u; continue; }
+      if (LEN[u]) { r.extra.push(u); continue; }
+      if (/^\d+(\.\d+)?CM$/.test(u)) { r.extra.push(u); continue; }
+      if (/발볼/.test(x)) { r.extra.push(x.replace(/\s/g, '')); continue; }
+      r.color.push(u);
+    }
+    return { color: r.color.join(''), size: r.size || 'F', extra: r.extra.sort().join('+') };
+  }
+  // 상품명 → {base(영문후보들), koBase, color, brand}
+  function parseName(raw, mode) {
+    let t = s(raw), brand = '';
+    t = t.replace(/\[([^\]]*)\]/g, (m, b) => { if (!brand) brand = b.trim(); return ' '; });
+    t = t.replace(/\d+\s*종\s*\(\s*택\s*\d+\s*\)/g, ' ').replace(/\(\s*택\s*\d+\s*\)/g, ' ')
+         .replace(/\((컬리|단독|선런칭)[^)]*\)/g, ' ').replace(/\(\s*\d+\s*차[^)]*\)/g, ' ').replace(/\([^)]*예약[^)]*\)/g, ' ');
+    let color = '';
+    if (/\|/.test(t)) { const p = t.split('|'); color = p.pop(); t = p.join(' '); }
+    if (mode === 'w' && t.includes('_')) { const i = t.lastIndexOf('_'); color = t.slice(i + 1); t = t.slice(0, i); }
+    if (mode === 'memo' && / - /.test(t)) { const i = t.lastIndexOf(' - '); color = t.slice(i + 3); t = t.slice(0, i); }
+    t = t.replace(/\(([^()]*)\)/g, (m, c) => { if (/\d/.test(c)) return ' ' + c + ' '; color = color || c; return ' '; });
+    t = t.replace(/[()]/g, ' ').trim();
+    return { bases: variants(t), koBase: koKey(t), color: color ? tr(color) : '', brand };
+  }
+  function bigr(x) { const m = new Map(); for (let i = 0; i < x.length - 1; i++) { const g = x.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; }
+  function dice(a, b) {
+    if (a === b) return 1; if (a.length < 2 || b.length < 2) return 0;
+    const A = bigr(a), B = bigr(b); let o = 0; A.forEach((v, k) => { o += Math.min(v, B.get(k) || 0); });
+    return 2 * o / (a.length + b.length - 2);
+  }
+
+  // ---------- 표 읽기 ----------
+  // rows: 2차원 배열 → 헤더 탐색 후 객체 배열
+  function toObjects(rows, mustHave) {
+    let h = rows.findIndex(r => mustHave.every(m => r.some(c => s(c) === m)));
+    if (h < 0) return null;
+    const head = rows[h].map((c, i) => s(c) || ('#' + i));
+    return rows.slice(h + 1).filter(r => r.some(c => s(c) !== '')).map((r, ri) => {
+      const o = { __row: h + ri + 2, __cells: r }; head.forEach((k, i) => { if (!(k in o)) o[k] = r[i]; }); return o;
+    });
+  }
+  const SPEC = {
+    sm:  { label: '셀메이트', must: ['상품명', '옵션명', '바코드번호'], qty: '가용재고' },
+    c24: { label: 'cafe24', must: ['품목코드', '재고수량'], qty: '재고수량' },
+    ku:  { label: '컬리', must: ['상품명', '옵션값', '재고수량'], qty: '재고수량' },
+    w:   { label: 'W컨셉', must: ['상품명', '옵션1', 'KR재고수량'], qty: 'KR재고수량' },
+    gs:  { label: '그로잉세일즈', must: ['제품이름', '옵션명', '본사'], qty: '본사' }
+  };
+
+  // ---------- 셀메이트 기준 인덱스 ----------
+  function buildMaster(rows) {
+    const items = rows.map((r, i) => {
+      // AT열(46번째) = 가용재고. 헤더명이 없으면 AT열 위치 사용
+      const qty = ('가용재고' in r) ? num(r['가용재고']) : num(r.__cells[45]);
+      const n = parseName(r['상품명']); const o = parseOpt(r['옵션명']);
+      const color = o.color || n.color;
+      const memo = s(r['상품메모4']); const mn = memo ? parseName(memo, 'memo') : null;
+      return {
+        i, row: r.__row, name: s(r['상품명']), opt: s(r['옵션명']), barcode: s(r['바코드번호']), barcode2: s(r['바코드번호2']),
+        code: s(r['상품코드']), supplier: s(r['공급처']), koName: memo, qty, cur: num(r['현재재고']), pending: num(r['미발송주문수']), tagged: /^\s*\[/.test(s(r['상품명'])), bases: n.bases, color, size: o.size, extra: o.extra,
+        koBase: mn ? mn.koBase : '', koColor: mn ? (o.color || mn.color) : ''
+      };
+    });
+    const idx = { code: new Map(), key: new Map(), ko: new Map(), base: new Map() };
+    const add = (m, k, v) => { if (!k) return; if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(v)) m.get(k).push(v); };
+    for (const it of items) {
+      add(idx.code, normCode(it.barcode), it.i); add(idx.code, normCode(it.barcode2), it.i);
+      for (const b of it.bases) { add(idx.key, [b, it.color, it.size, it.extra].join('|'), it.i); add(idx.base, b, it.i); }
+      if (it.koBase) add(idx.ko, [it.koBase, it.koColor, it.size, it.extra].join('|'), it.i);
+    }
+    return { items, idx };
+  }
+
+  // ---------- 채널 행 정규화 ----------
+  function channelRows(ch, rows, opts) {
+    return rows.map(r => {
+      let name, opt, codes = [], id, mode, qty = num(r[SPEC[ch].qty]), skip = '', bridge = '';
+      if (ch === 'c24') {
+        name = s(r['상품명']); opt = s(r['품목명']); id = 'cafe24|' + s(r['품목코드']);
+        codes = [r['GTIN'], r['자체 품목코드']]; bridge = normCode(r['품목코드']);
+        if (!opt && qty === 0) skip = '옵션 없음';
+        if (opts.skipF && s(r['재고관리 사용']) === 'F') skip = '재고관리 미사용(F)';
+      } else if (ch === 'ku') {
+        name = s(r['상품명']); opt = s(r['옵션값']); id = '컬리|' + (s(r['옵션번호']) || s(r['마스터코드']));
+      } else if (ch === 'w') {
+        name = s(r['상품명']); opt = [r['옵션1'], r['옵션2'], r['옵션3']].map(s).filter(Boolean).join('_'); id = 'W컨셉|' + s(r['상품코드']) + '|' + s(r['옵션1']) + (s(r['옵션2']) ? '|' + s(r['옵션2']) : ''); mode = 'w';
+      } else if (ch === 'gs') {
+        name = s(r['제품이름']); opt = s(r['옵션명']); id = '그로잉|' + (s(r['품목코드']) || s(r['바코드']) || (name + '|' + opt));
+        codes = [r['바코드'], r['품목코드']]; bridge = normCode(r['품목코드']);
+      }
+      const n = parseName(name, mode), o = parseOpt(opt);
+      return { ch, row: r.__row, id, name, opt, qty, codes: codes.map(normCode).filter(Boolean), bridge, skip,
+        brand: n.brand, bases: n.bases, koBase: n.koBase, color: o.color || n.color, size: o.size, extra: o.extra };
+    });
+  }
+
+  // ---------- 매칭 ----------
+  function matchRow(c, M, bridgeMap, maps, res) {
+    const r0 = autoMatch(c, M, bridgeMap, maps, res);
+    return r0;
+  }
+  function autoMatch(c, M, bridgeMap, maps, res) {
+    // 셀메이트에 같은 키가 여러 개면: [태그] 없는 상품 > 이미 코드로 연결된 상품 > 재고 있는 상품 순
+    const rank = i => (M.items[i].tagged ? 0 : 4) + (res[i].links.length ? 2 : 0) + (M.items[i].qty !== 0 ? 1 : 0);
+    const pickBest = arr => { const a = [...arr].sort((x, y) => rank(y) - rank(x)); return { i: a[0], tie: a.length > 1 && rank(a[0]) === rank(a[1]) }; };
+    const one = (arr, how, conf) => { if (!arr || !arr.length) return null; const b = pickBest(arr); return { sm: b.i, how: arr.length > 1 ? how + ' (중복 ' + arr.length + '건 중 선택)' : how, conf: b.tie ? 'review' : conf }; };
+    // 저장된 매핑(바코드 기준): 수동 > 공유 mapping.json > 자동 누적
+    let stale = '';
+    const viaMap = (bc, how, conf, src) => {
+      if (bc === '제외') return { sm: null, how: how + ' — 대조 제외', conf: 'manual', src };
+      if (bc === '영구제외') return { sm: null, how: '영구 제외', conf: 'manual', src, perm: true };
+      if (maps.permSm && maps.permSm.has(normCode(bc))) return { sm: null, how: '영구 제외된 셀메이트 옵션', conf: 'manual', src, perm: true };
+      const arr = M.idx.code.get(normCode(bc));
+      if (arr && arr.length) return { sm: pickBest(arr).i, how, conf, src };
+      stale = stale || (how + ' 바코드(' + bc + ')가 셀메이트에 없음');
+      return null;
+    };
+    const st = [[maps.manual[c.id], '수동 지정', 'manual', 'manual'],
+                [maps.shared[c.id] && maps.shared[c.id].b, '공유 매핑표', maps.shared[c.id] && maps.shared[c.id].r ? 'review' : 'sure', 'shared'],
+                [maps.learned[c.id], '누적 매핑', 'sure', 'learned']];
+    if (maps.manual[c.id] === '해제') return { sm: null, how: '매핑 해제됨 — 다시 지정 필요', conf: 'review', stale: true, src: 'manual' };
+    if (maps.manual[c.id] !== '자동') for (const [bc, how, conf, src] of st) { if (bc) { const r = viaMap(bc, how, conf, src); if (r) return r; } }
+    const a = ruleMatch(c, M, bridgeMap, res, pickBest, one);
+    if (stale) return a ? { ...a, how: stale + ' → ' + a.how, conf: 'review' } : { sm: null, how: stale, conf: 'review', stale: true };
+    return a;
+  }
+  function ruleMatch(c, M, bridgeMap, res, pickBest, one) {
+    for (const k of c.codes) { const r = one(M.idx.code.get(k), '바코드/코드 일치', 'sure'); if (r) return r; }
+    if (c.bridge && bridgeMap.has(c.bridge)) return { sm: bridgeMap.get(c.bridge), how: '품목코드(그로잉 연결)', conf: 'sure' };
+    if (c.koBase) { const r = one(M.idx.ko.get([c.koBase, c.color, c.size, c.extra].join('|')), '한글상품명 일치', 'sure'); if (r) return r; }
+    for (const b of c.bases) { const r = one(M.idx.key.get([b, c.color, c.size, c.extra].join('|')), '상품명+옵션 일치', 'sure'); if (r) return r; }
+    // 완화: 같은 상품명 안에서 컬러 부분일치 / 컬러 단일
+    for (const b of c.bases) {
+      const cand = (M.idx.base.get(b) || []).map(i => M.items[i]).filter(it => it.size === c.size && it.extra === c.extra);
+      if (!cand.length) continue;
+      let pick = cand.filter(it => c.color && it.color && (it.color.includes(c.color) || c.color.includes(it.color)));
+      if (!pick.length && new Set(cand.map(x => x.color)).size === 1) pick = cand;
+      if (!c.color && cand.length && new Set(cand.map(x => x.color)).size === 1) pick = cand;
+      if (pick.length) { const b = pickBest(pick.map(x => x.i)); if (pick.length === 1 || !b.tie) return { sm: b.i, how: '상품명 일치·컬러 추정', conf: 'review' }; }
+    }
+    // 유사도: 상품명 철자 차이
+    let best = null;
+    for (const it of M.items) {
+      if (it.size !== c.size || it.extra !== c.extra) continue;
+      if (c.color && it.color && c.color !== it.color) continue;
+      for (const b of c.bases) for (const ib of it.bases) {
+        const d = dice(b, ib); if (d >= 0.82 && (!best || d > best.d)) best = { d, i: it.i };
+      }
+    }
+    if (best) return { sm: best.i, how: '상품명 유사(' + Math.round(best.d * 100) + '%)', conf: 'review' };
+    return null;
+  }
+
+  function run(data, opts = {}) {
+    opts = Object.assign({ skipF: true, manual: {}, shared: {}, learned: {}, exclude: [], dropLS: true }, opts);
+    const maps = { manual: opts.manual, shared: opts.shared, learned: opts.learned, permSm: opts.permSm || new Set() }, learnedNew = {};
+    const kw = opts.exclude.map(k => k.trim().toUpperCase()).filter(Boolean);
+    const hit = name => kw.some(k => String(name).toUpperCase().includes(k));
+    let dropLS = 0, dropKw = 0, dropPerm = 0;
+    const permSm = opts.permSm || new Set();
+    const smRows = data.sm.filter(r => {
+      const nm = s(r['상품명']);
+      if (opts.dropLS && /^\s*\[LS\]/i.test(nm)) { dropLS++; return false; }
+      if (hit(nm)) { dropKw++; return false; }
+      if (permSm.has(normCode(r['바코드번호']))) { dropPerm++; return false; }
+      return true;
+    });
+    const M = buildMaster(smRows);
+    const suppliers = new Set(M.items.map(x => x.supplier.toUpperCase()));
+    const BRAND = { 르쏭드비: 'LECON DE VIE', '르쏭 드 비': 'LECON DE VIE', 포디무브: 'FORDI MOVE', 베이스킨: 'BEISKIN' };
+    const lines = [];
+    const res = M.items.map(it => ({ ...it, c24: 0, ku: 0, w: 0, gs: 0, links: [] }));
+    const bridgeMap = new Map();
+    // 그로잉 먼저 → cafe24 품목코드 연결고리로 사용
+    for (const ch of ['gs', 'c24', 'ku', 'w']) {
+      if (!data[ch]) continue;
+      for (const c of channelRows(ch, data[ch], opts)) {
+        if (!c.skip && hit(c.name)) c.skip = '제외 키워드';
+        if (c.skip) { lines.push({ ...c, status: 'skip', how: c.skip }); continue; }
+        const m = matchRow(c, M, bridgeMap, maps, res);
+        if (m && m.sm != null) {
+          res[m.sm][ch] += c.qty; res[m.sm].links.push({ ch, id: c.id, name: c.name, opt: c.opt, qty: c.qty, how: m.how, conf: m.conf });
+          if (ch === 'gs' && c.bridge) bridgeMap.set(c.bridge, m.sm);
+          lines.push({ ...c, status: 'mapped', sm: m.sm, bc: M.items[m.sm].barcode, how: m.how, conf: m.conf, src: m.src || 'auto' });
+          if (!m.src && m.conf === 'sure') learnedNew[c.id] = M.items[m.sm].barcode;
+        } else {
+          const bu = BRAND[c.brand] || c.brand.toUpperCase();
+          const other = ch === 'ku' && c.brand && !suppliers.has(bu);
+          const ex = m && !m.stale;
+          lines.push({ ...c, status: m && m.perm ? 'perm' : ex ? 'excluded' : (other && !m ? 'other' : 'unmapped'), conf: m ? m.conf : '', src: m ? m.src : '', how: m ? m.how : (other ? '타 브랜드(' + c.brand + ')' : '매핑 실패') });
+        }
+      }
+    }
+    for (const r of res) {
+      r.sum = r.c24 + r.ku + r.w + r.gs; r.diff = r.qty - r.sum; r.review = r.links.some(l => l.conf === 'review');
+    }
+    return { master: res, lines, learnedNew, dropLS, dropKw, dropPerm, has: Object.fromEntries(Object.keys(SPEC).map(k => [k, !!data[k]])) };
+  }
+
+  return { SPEC, toObjects, run, parseName, parseOpt, s, num };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => (n > 0 ? '' : '') + Number(n).toLocaleString('ko-KR');
+const CH = { c24:'cafe24', ku:'컬리', w:'W컨셉', gs:'그로잉' };
+const SLOTS = [
+ { k:'sm', t:'셀메이트', h:'상품 재고 CSV · AT열 가용재고 기준' },
+ { k:'c24', t:'cafe24', h:'상품 재고 CSV · 재고수량' },
+ { k:'ku', t:'컬리', h:'파트너 재고 xlsx · 재고수량' },
+ { k:'w', t:'W컨셉', h:'상품 리스트 xlsx · KR재고수량' },
+ { k:'gs', t:'그로잉세일즈', h:'재고 xlsx · 본사 열' }
+];
+const store = { get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+const DEF_EX = '쇼핑백, 부자재, ROPE BELT, 로프 벨트';
+const DEF_NOTES = {};
+const state = { data:{}, files:{}, err:{}, manual: store.get('stockrec.manual.v2', {}), smNames: store.get('stockrec.smnames.v1', {}), hist: store.get('stockrec.hist.v1', []), names: store.get('stockrec.names.v1', {}), learned: store.get('stockrec.learned.v1', {}), shared: {}, sharedMsg: '공유 매핑표 불러오는 중…', notes: store.get('stockrec.notes.v1', DEF_NOTES), ignore: store.get('stockrec.ignore.v1', {}), permSm: store.get('stockrec.permsm.v1', {}), permPrev: store.get('stockrec.permprev.v1', {}), sel: { mis: new Set(), ign: new Set(), map: new Set(), ex: new Set(), psm: new Set(), pch: new Set() }, permOff: store.get('stockrec.permoff.v1', {}), sharedPermSm: {}, R:null };
+$('exKw').value = store.get('stockrec.exclude.v1', DEF_EX);
+const nkey = r => (r.barcode || r.name + '|' + r.opt).replace(/[^0-9A-Za-z가-힣|]/g, '').toUpperCase();
+const noteOf = r => { const n = state.notes[nkey(r)]; return n && n.diff === r.diff ? n : null; };
+
+$('terms').innerHTML = SLOTS.map((s, i) => `<label class="slot${i ? '' : ' base'}" id="slot-${s.k}"><input type="file" accept=".csv,.xlsx,.xls" data-k="${s.k}" aria-label="${s.t} 파일 올리기"><div class="t">${s.t}</div><div class="h">${s.h}</div><div class="q num" id="q-${s.k}">—</div><div class="f" id="f-${s.k}">클릭하거나 파일을 끌어 놓기</div></label><div class="op">${i ? '+' : '='}</div>`).join('');
+
+function toast(m, undo){ const t = $('toast'); t.textContent = m; t.classList.toggle('undo', undo != null);
+ if (undo != null) { const b = document.createElement('button'); b.textContent = '되돌리기';
+  if (typeof undo === 'object') { b.dataset.tact = undo.a; b.dataset.tk = undo.k; toast.payload = undo.v; } else b.dataset.undo = undo; t.appendChild(b); }
+ t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on', 'undo'), undo != null ? 6000 : 2200); }
+
+async function readRows(file){
+ const buf = await file.arrayBuffer();
+ let wb;
+ if (/\.csv$/i.test(file.name)) {
+  let txt; try { txt = new TextDecoder('utf-8', { fatal:true }).decode(buf); } catch(e) { txt = new TextDecoder('euc-kr').decode(buf); }
+  wb = XLSX.read(txt.replace(/^﻿/, ''), { type:'string', raw:true });
+ } else wb = XLSX.read(new Uint8Array(buf), { type:'array' });
+ return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:false, defval:'' });
+}
+function detect(rows){ for (const k of ['sm','c24','ku','w','gs']) { const o = Engine.toObjects(rows, Engine.SPEC[k].must); if (o) return { k, o }; } return null; }
+
+async function load(file, slot){
+ try {
+  const rows = await readRows(file);
+  let k = slot, o = slot ? Engine.toObjects(rows, Engine.SPEC[slot].must) : null;
+  if (!o) { const d = detect(rows); if (d && (!slot || d.k !== slot)) { if (slot) toast(`${file.name} → ${Engine.SPEC[d.k].label} 파일로 인식해 그 칸에 넣었습니다`); k = d.k; o = d.o; } }
+  if (!o) { if (slot) { state.err[slot] = `필요한 열(${Engine.SPEC[slot].must.join(', ')})을 찾지 못했습니다`; state.files[slot] = file.name; } else toast(`${file.name}: 어느 판매처 파일인지 알 수 없습니다`); return; }
+  state.data[k] = o; state.files[k] = file.name; delete state.err[k];
+ } catch(e) { state.err[slot || 'sm'] = '파일을 읽지 못했습니다: ' + e.message; }
+}
+async function handle(files, slot){ for (const f of files) await load(f, slot); recompute(); }
+
+document.addEventListener('change', e => { const t = e.target; if (t.matches('.slot input') && t.files.length) handle([t.files[0]], t.dataset.k); if (t.id === 'multi') handle([...t.files], null); if (['skipF','hideZero','dropLS'].includes(t.id)) recompute();
+ if (t.id === 'exKw') { store.set('stockrec.exclude.v1', t.value); recompute(); }
+ if (t.matches('.noteIn')) { const k = t.dataset.k, v = t.value.trim(); if (v) state.notes[k] = { note: v, diff: +t.dataset.d }; else delete state.notes[k]; store.set('stockrec.notes.v1', state.notes); render(); toast(v ? '사유를 저장했습니다' : '사유를 지웠습니다'); } });
+for (const s of SLOTS) { const el = $('slot-' + s.k);
+ el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag'); });
+ el.addEventListener('dragleave', () => el.classList.remove('drag'));
+ el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('drag'); if (e.dataTransfer.files.length) handle([e.dataTransfer.files[0]], s.k); }); }
+
+function cause(r){
+ const parts = r.links.filter(l => l.conf === 'review');
+ if (r.qty < 0) return ['셀메이트 가용재고 마이너스', `현재재고 ${fmt(r.cur)} − 미발송 ${fmt(r.pending)}. 미발송 주문 출고·취소 확인 후 실사 반영`];
+ if (parts.length) return ['추정 매핑 포함', '매핑 검토 탭에서 연결이 맞는지 먼저 확인'];
+ if (r.diff < 0) return ['판매처 재고 과다', `판매처 합계가 ${fmt(-r.diff)}개 많음. 오버셀 위험 — 판매처 재고 차감`];
+ if (r.sum === 0) return ['판매처 미연동', `셀메이트에만 ${fmt(r.qty)}개. 판매처 재고 등록 또는 기본창고 실사`];
+ return ['판매처 재고 부족', `셀메이트가 ${fmt(r.diff)}개 많음. 판매처 재고 추가 또는 입고 반영 누락 확인`];
+}
+
+function recompute(){
+ for (const s of SLOTS) {
+  const el = $('slot-' + s.k), d = state.data[s.k];
+  el.classList.toggle('ok', !!d && !state.err[s.k]); el.classList.toggle('err', !!state.err[s.k]);
+  $('f-' + s.k).textContent = state.err[s.k] ? state.err[s.k] : d ? `${state.files[s.k]} · ${d.length.toLocaleString()}행` : '클릭하거나 파일을 끌어 놓기';
+ }
+ if (!state.data.sm) { $('status').textContent = '셀메이트 파일이 기준입니다. 먼저 올려 주세요.'; state.R = null; render(); return; }
+ state.R = Engine.run(state.data, { skipF: $('skipF').checked, manual: state.manual, shared: state.shared, learned: state.learned, permSm: new Set(Object.keys(permSmAll())), dropLS: $('dropLS').checked, exclude: $('exKw').value.split(',') });
+ if ($('learnOn').checked) { let n = 0; for (const [k, v] of Object.entries(state.R.learnedNew)) if (state.learned[k] !== v && !(state.shared[k] && state.shared[k].b === v)) { state.learned[k] = v; n++; } if (n) store.set('stockrec.learned.v1', state.learned); }
+ state.R.master.forEach(r => { state.smNames[nb(r.barcode)] = [r.name, r.opt]; }); store.set('stockrec.smnames.v1', state.smNames);
+ const R = state.R, tot = { sm:0, c24:0, ku:0, w:0, gs:0 };
+ R.master.forEach(r => { tot.sm += r.qty; tot.c24 += r.c24; tot.ku += r.ku; tot.w += r.w; tot.gs += r.gs; });
+ for (const k in tot) $('q-' + k).textContent = state.data[k] ? fmt(tot[k]) : '—';
+ const miss = SLOTS.filter(s => !state.data[s.k]).map(s => s.t);
+ const dropped = `셀메이트 제외 ${fmt(R.dropLS + R.dropKw + R.dropPerm)}행 ([LS] ${fmt(R.dropLS)} · 키워드 ${fmt(R.dropKw)} · 영구 제외 ${fmt(R.dropPerm)})`;
+ $('status').textContent = (miss.length ? `아직 없음: ${miss.join(', ')} — 없는 판매처는 0으로 계산` : '파일 5개 모두 반영됨') + ' · ' + dropped;
+ render();
+}
+
+const isIgn = r => !!state.ignore[nkey(r)];
+function setIgnore(k, v, msg, undoable){ if (v) state.ignore[k] = v; else delete state.ignore[k]; store.set('stockrec.ignore.v1', state.ignore); render(); if (msg) toast(msg, undoable ? { a: v ? 'unign' : 'reign', k, v: v || null } : null); }
+function rowsAll(){
+ const R = state.R; if (!R) return [];
+ const q = $('qAll').value.trim().toUpperCase(), f = $('fAll').value, hz = $('hideZero').checked;
+ return R.master.filter(r => (!hz || r.qty || r.sum) && (!q || (r.name + ' ' + r.opt + ' ' + r.barcode + ' ' + r.koName).toUpperCase().includes(q)) &&
+  (!f || (f === 'bad' ? r.diff !== 0 : f === 'ok' ? r.diff === 0 : r.review)));
+}
+function linkTags(r){ return r.links.map(l => `<span class="tag${l.conf === 'review' ? ' r' : ''}" title="${esc(l.name + ' / ' + l.opt + ' · ' + l.how)}">${CH[l.ch]} ${fmt(l.qty)}${l.conf === 'review' ? ' 추정' : ''}</span>`).join('') || '<span class="tag x">판매처 연결 없음</span>'; }
+function cells(r){ return `<td><div class="nm">${esc(r.name)}</div><div class="op2">${esc(r.opt)}</div><div class="bc">${esc(r.barcode)}</div></td><td class="n">${fmt(r.qty)}</td>` +
+ ['c24','ku','w','gs'].map(k => `<td class="n">${fmt(r[k])}</td>`).join('') + `<td class="n">${fmt(r.sum)}</td><td class="n d">${r.diff > 0 ? '+' : ''}${fmt(r.diff)}</td>`; }
+const HEAD = `<th>셀메이트 상품 / 옵션 / 바코드</th><th class="n">셀메이트 가용</th><th class="n">cafe24</th><th class="n">컬리</th><th class="n">W컨셉</th><th class="n">그로잉 본사</th><th class="n">판매처 합계</th><th class="n">차이</th>`;
+
+function render(){
+ const R = state.R;
+ const views = ['tAll','tMis','tOrphan','tMap'];
+ if (!R) { views.forEach(v => $(v).innerHTML = '<div class="empty">셀메이트 재고 파일을 올리면 대조 결과가 여기에 나타납니다.</div>'); $('kpis').innerHTML = ''; renderManage(); return; }
+ const allBad = R.master.filter(r => r.diff !== 0);
+ const ign = allBad.filter(isIgn), known = allBad.filter(r => !isIgn(r) && noteOf(r)), bad = allBad.filter(r => !isIgn(r) && !noteOf(r));
+ const orphan = R.lines.filter(l => l.status === 'unmapped' && l.qty !== 0);
+ const todo = R.lines.filter(l => l.conf === 'review' || l.status === 'unmapped');
+ const ok = R.master.length - allBad.length;
+ $('kpis').innerHTML = [
+  [fmt(bad.length), '불일치 옵션', 'hot'], [fmt(bad.reduce((a, r) => a + Math.abs(r.diff), 0)), '불일치 수량 합 (절대값)', ''],
+  [fmt(ok), `일치 옵션 / 전체 ${fmt(R.master.length)}${known.length ? ` · 사유 확인 ${fmt(known.length)}` : ''}${ign.length ? ` · 안 봐도 됨 ${fmt(ign.length)}` : ''}`, ''], [fmt(orphan.length), '셀메이트 미연결 판매처 재고 행', orphan.length ? 'hot' : ''],
+  [fmt(todo.length), '매핑 확인 필요 행', '']
+ ].map(([b, s, c]) => `<div class="k ${c}"><b>${b}</b><span>${s}</span></div>`).join('');
+ $('cAll').textContent = fmt(R.master.length); $('cMis').textContent = fmt(bad.length); $('cMap').textContent = fmt(todo.length);
+
+ const ra = rowsAll();
+ $('tAll').innerHTML = ra.length ? `<div class="scroll"><table><thead><tr>${HEAD}<th>매핑 근거</th></tr></thead><tbody>${ra.map(r =>
+  `<tr class="${r.diff !== 0 ? (isIgn(r) ? 'ign' : noteOf(r) ? 'known' : 'bad') : ''}${r.review ? ' rev' : ''}">${cells(r)}<td>${isIgn(r) ? '<span class="tag">안 봐도 됨</span>' : noteOf(r) ? `<span class="tag r">사유: ${esc(noteOf(r).note)}</span>` : ''}${linkTags(r)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">조건에 맞는 옵션이 없습니다.</div>';
+
+ const causes = [...new Set(bad.map(r => cause(r)[0]))];
+ const fm = $('fMis'), cur = fm.value; fm.innerHTML = '<option value="">모든 원인</option>' + causes.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+ const qm = $('qMis').value.trim().toUpperCase();
+ const ML = misList(bad);
+ const optRow = (r, gi) => { const [c, a] = cause(r);
+  return `<tr class="bad${r.review ? ' rev' : ''}">${ck('mis', nb(r.barcode), gi)}${cells(r)}<td class="cause"><b>${esc(c)}</b><span>${esc(a)}</span><input class="noteIn" placeholder="사유를 알면 적어 두기" data-k="${esc(nkey(r))}" data-d="${r.diff}" aria-label="사유 메모"><button class="btn mini ignb" data-ign="${esc(nkey(r))}" data-r="${r.i}">안 봐도 됨</button> <button class="btn mini ignb" data-permsm="${esc(nb(r.barcode))}">영구 제외</button></td><td>${linkTags(r)}</td></tr>`; };
+ const sg = n => (n > 0 ? '+' : '') + fmt(n);
+ const body = ML.groups ? ML.groups.map((g, gi) => `<tr class="grp"><td class="ck"><input type="checkbox" class="pickGrp" data-set="mis" data-g="${gi}" aria-label="이 상품 옵션 모두 선택"${g.rows.every(r => state.sel.mis.has(nb(r.barcode))) ? ' checked' : ''}></td><td colspan="10"><span class="gname">${esc(g.name)}</span><span class="gsum">옵션 ${g.rows.length}개 불일치${g.plus ? ` · <span class="gp">+${fmt(g.plus)}</span>` : ''}${g.minus ? ` · <span class="gm">${fmt(g.minus)}</span>` : ''}</span></td></tr>` + g.rows.map(r => optRow(r, gi)).join('')).join('') : ML.rows.map(r => optRow(r)).join('');
+ $('tMis').innerHTML = ML.rows.length ? `<p class="note">${fmt(ML.rows.length)}개 옵션${ML.groups ? ` · ${fmt(ML.groups.length)}개 상품` : ''} · + 합계 ${sg(ML.rows.filter(r => r.diff > 0).reduce((a, r) => a + r.diff, 0))} / − 합계 ${fmt(ML.rows.filter(r => r.diff < 0).reduce((a, r) => a + r.diff, 0))}</p><div class="scroll"><table><thead><tr>${ckAll('mis')}${HEAD}<th>원인 → 조치</th><th>매핑 근거</th></tr></thead><tbody>${body}</tbody></table></div>` : '<div class="empty">조건에 맞는 불일치 옵션이 없습니다.</div>';
+ $('tIgn').innerHTML = ign.length ? `<div class="scroll"><table><thead><tr>${ckAll('ign')}${HEAD}<th>숨긴 날 · 당시 차이</th><th></th></tr></thead><tbody>${ign.map(r => { const g = state.ignore[nkey(r)];
+  return `<tr class="ign">${ck('ign', nb(r.barcode))}${cells(r)}<td class="op2">${esc(new Date(g.t).toLocaleDateString('ko-KR'))} · ${g.diff > 0 ? '+' : ''}${fmt(g.diff)}</td><td><button class="btn mini" data-unign="${esc(nkey(r))}">복구</button> <button class="btn mini" data-permsm="${esc(nb(r.barcode))}">영구 제외</button></td></tr>`; }).join('')}</tbody></table></div>`
+  : '<div class="empty">숨긴 불일치가 없습니다.</div>';
+ $('tKnown').innerHTML = known.length ? `<div class="scroll"><table><thead><tr>${HEAD}<th>사유 (지우면 다시 불일치로)</th></tr></thead><tbody>${known.map(r =>
+  `<tr class="known">${cells(r)}<td class="cause"><input class="noteIn" value="${esc(noteOf(r).note)}" data-k="${esc(nkey(r))}" data-d="${r.diff}" aria-label="사유 메모"></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">사유를 적어 둔 불일치가 없습니다.</div>';
+ $('tOrphan').innerHTML = orphan.length ? `<div class="scroll"><table><thead><tr><th>판매처</th><th>상품명</th><th>옵션</th><th class="n">재고</th><th>상태</th></tr></thead><tbody>${orphan.map(l =>
+  `<tr class="bad"><td>${CH[l.ch]}</td><td class="nm">${esc(l.name)}</td><td class="op2">${esc(l.opt)}</td><td class="n d">${fmt(l.qty)}</td><td><a href="#mapping">매핑하기</a></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">재고가 있는데 연결되지 않은 판매처 옵션은 없습니다.</div>';
+
+ renderMap();
+ renderManage();
+ updBulk();
+}
+
+function renderMap(){
+ const R = state.R; if (!R) return;
+ $('smList').innerHTML = R.master.map(r => `<option value="${esc(r.barcode + ' | ' + r.name + ' · ' + r.opt)}"></option>`).join('');
+ const src = {}; R.lines.forEach(l => { if (l.src) src[l.src] = (src[l.src] || 0) + 1; });
+ $('mapStat').innerHTML = [['공유 매핑표', Object.keys(state.shared).length + '건 보유'], ['자동 누적', Object.keys(state.learned).length + '건 보유'], ['수동 지정', Object.keys(state.manual).length + '건 보유'],
+  ['이번 파일 적용', `공유 ${fmt(src.shared || 0)} · 누적 ${fmt(src.learned || 0)} · 수동 ${fmt(src.manual || 0)} · 새로 자동 ${fmt(src.auto || 0)}`]]
+  .map(([a, b], i) => i < 3 ? `<span>${esc(a)} <b>${esc(b.split(' ')[0])}</b>${esc(b.split(' ').slice(1).join(' '))}</span>` : `<span>${esc(a)}: ${esc(b)}</span>`).join('') + `<span style="color:var(--mute)">${esc(state.sharedMsg)}</span>`;
+ const f = $('fMap').value, ch = $('cMapCh').value, q = $('qMap').value.trim().toUpperCase();
+ const L = R.lines.filter(l => l.status !== 'perm' && (!ch || l.ch === ch) && (!q || (l.name + ' ' + l.opt).toUpperCase().includes(q)) && (
+  f === 'todo' ? (l.conf === 'review' || l.status === 'unmapped') : f === 'rev' ? l.conf === 'review' : f === 'un' ? l.status === 'unmapped' :
+  f === 'man' ? l.src === 'manual' : f === 'other' ? ['other','skip','excluded'].includes(l.status) : true))
+  .sort((a, b) => Math.abs(b.qty) - Math.abs(a.qty)).slice(0, 600);
+ $('tMap').innerHTML = L.length ? `<div class="scroll"><table><thead><tr>${ckAll('map')}<th>판매처</th><th>판매처 상품 / 옵션</th><th class="n">재고</th><th>현재 연결 (셀메이트)</th><th>근거</th><th>셀메이트 옵션 지정</th></tr></thead><tbody>${L.map(l => {
+  const m = l.sm != null ? R.master[l.sm] : null;
+  return `<tr class="${l.status === 'unmapped' ? 'bad' : ''}${l.conf === 'review' ? ' rev' : ''}">${ck('map', l.id)}<td>${CH[l.ch]}</td><td><div class="nm">${esc(l.name)}</div><div class="op2">${esc(l.opt)}</div></td><td class="n">${fmt(l.qty)}</td>
+  <td>${m ? `<div class="nm">${esc(m.name)}</div><div class="op2">${esc(m.opt)}</div>` : '<span class="tag x">없음</span>'}</td><td><span class="tag${l.conf === 'review' ? ' r' : l.status === 'unmapped' ? ' x' : ''}">${esc(l.how)}</span></td>
+  <td><div class="mapcell"><input class="mapin" list="smList" placeholder="셀메이트 옵션 검색" data-id="${esc(l.id)}" aria-label="셀메이트 옵션 지정">${l.conf === 'review' && l.bc ? `<button class="btn mini" data-ok="${esc(l.id)}" data-sm="${esc(l.bc)}">맞음</button>` : ''}<button class="btn mini" data-ex="${esc(l.id)}">제외</button><button class="btn mini" data-permch="${esc(l.id)}">영구 제외</button>${state.manual[l.id] != null ? `<button class="btn mini" data-un="${esc(l.id)}">${state.manual[l.id] === '해제' ? '해제 취소' : '수동 지정 취소'}</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>`
+  : '<div class="empty">확인할 행이 없습니다.</div>';
+ $('mapJson').value = exportJson();
+}
+function rememberName(id){ const l = state.R && state.R.lines.find(x => x.id === id); if (l) { state.names[id] = l.name + ' / ' + l.opt; store.set('stockrec.names.v1', state.names); } }
+function logChange(kind, id, from, to){ state.hist.unshift({ t: Date.now(), kind, id, from: from ?? null, to: to ?? null }); state.hist = state.hist.slice(0, 300); store.set('stockrec.hist.v1', state.hist); return 0; }
+function applyVal(kind, id, v){ const m = kind === 'learned' ? state.learned : state.manual; if (v == null) delete m[id]; else m[id] = v; store.set(kind === 'learned' ? 'stockrec.learned.v1' : 'stockrec.manual.v2', m); }
+function setManual(id, v, msg){ const from = state.manual[id]; if (from === v) return; rememberName(id); applyVal('manual', id, v); logChange('manual', id, from, v); recompute(); if (msg) toast(msg, 0); }
+function delLearned(id, msg){ const from = state.learned[id]; if (from == null) return; rememberName(id); applyVal('learned', id, null); logChange('learned', id, from, null); recompute(); if (msg) toast(msg, 0); }
+function undo(i){ const h = state.hist[i]; if (!h || h.undone) return; h.undone = true; applyVal(h.kind, h.id, h.from); store.set('stockrec.hist.v1', state.hist); recompute(); toast('되돌렸습니다'); }
+const nameOf = id => { const l = state.R && state.R.lines.find(x => x.id === id); return l ? l.name + ' / ' + l.opt : state.names[id] || (state.shared[id] && state.shared[id].n) || ''; };
+function smIndex(){ const m = new Map(); if (state.R) state.R.master.forEach(r => m.set(String(r.barcode).replace(/[^0-9A-Za-z]/g, '').toUpperCase(), r)); return m; }
+const nb = v => String(v).replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+function smLabel(v, idx){
+ const r = idx.get(nb(v)); if (r) return { name: r.name, opt: r.opt, live: true };
+ const c = state.smNames[nb(v)]; if (c) return { name: c[0], opt: c[1], live: false };
+ return null;
+}
+function valHtml(v, idx, kind){
+ if (v == null) return `<span class="op2">${kind === 'learned' ? '누적 없음' : '수동값 없음 (공유·누적·자동 적용)'}</span>`;
+ if (v === '제외') return '<span class="tag x">대조 제외</span>';
+ if (v === '자동') return '<span class="tag">저장 매핑 무시 · 자동 규칙</span>';
+ if (v === '영구제외') return '<span class="tag">영구 제외</span>';
+ if (v === '해제') return '<span class="tag r">매핑 해제됨</span><div class="op2">매핑 검토 탭(미매핑)에서 다시 지정하세요</div>';
+ const L = smLabel(v, idx);
+ const miss = state.R && !(L && L.live);
+ return (L ? `<div class="nm">${esc(L.name)}</div><div class="op2">${esc(L.opt)}</div>` : '<div class="op2">상품명 정보 없음 — 셀메이트 파일을 올리면 표시됩니다</div>') +
+  (miss ? '<div class="tag x">⚠ 현재 셀메이트 파일에 없는 바코드</div>' : '') + `<div class="bc">${esc(v)}</div>`;
+}
+const shortLabel = (v, idx) => { if (v === '제외') return '대조 제외'; if (v === '영구제외') return '영구 제외'; if (v === '해제') return '매핑 해제'; const L = smLabel(v, idx); return L ? L.name + ' · ' + L.opt : v; };
+function renderExcluded(list, idx){
+ const q = $('qEx').value.trim().toUpperCase(), ch = $('cEx').value;
+ const qty = {}; if (state.R) state.R.lines.forEach(l => { qty[l.id] = l.qty; });
+ let rows = list.filter(r => (!ch || r.ch === ch) && (!q || (r.k + ' ' + r.n).toUpperCase().includes(q)));
+ rows.sort((a, b) => b.t - a.t || Math.abs(qty[b.k] || 0) - Math.abs(qty[a.k] || 0) || a.k.localeCompare(b.k));
+ const total = rows.length, by = {}; list.forEach(r => by[r.ch] = (by[r.ch] || 0) + 1);
+ rows = rows.slice(0, 300);
+ $('tEx').innerHTML = list.length ? `<p class="note">전체 ${fmt(list.length)}건 (${Object.entries(by).map(([k, v]) => esc(k) + ' ' + fmt(v)).join(' · ')})${total !== list.length ? ` · 검색 결과 ${fmt(total)}건` : ''}${total > 300 ? ' · 300건까지 표시' : ''}</p>
+  <div class="scroll"><table><thead><tr>${ckAll('ex')}<th>판매처</th><th>판매처 상품 / 옵션 · 키</th><th class="n">현재 재고</th><th>제외한 곳</th><th></th></tr></thead><tbody>${rows.map(r =>
+  `<tr>${ck('ex', r.k)}<td>${esc(r.ch)}</td><td><div class="nm">${esc(r.n || '(이름 정보 없음)')}</div><div class="bc">${esc(r.k)}</div></td><td class="n">${r.k in qty ? fmt(qty[r.k]) : '<span class="op2">—</span>'}</td>
+  <td><span class="srcTag s-${r.src}">${r.src === 'manual' ? '직접 제외' : '공유 매핑표'}</span>${r.under && r.under[1] !== '제외' ? `<div class="op2" style="margin-top:4px">복구 시 연결: ${esc(shortLabel(r.under[1], idx))}</div>` : ''}</td>
+  <td><button class="btn mini" data-rest="${esc(r.k)}">복구</button> <button class="btn mini" data-permch="${esc(r.k)}">영구 제외</button></td></tr>`).join('')}</tbody></table></div>`
+  : '<div class="empty">제외한 상품이 없습니다.</div>';
+}
+function permSmAll(){ const o = {}; for (const [k, v] of Object.entries(state.sharedPermSm)) if (!state.permOff[k]) o[k] = { ...v, shared: true }; for (const [k, v] of Object.entries(state.permSm)) o[k] = v; return o; }
+function setPermSm(k, v, msg){
+ const prevLocal = state.permSm[k], prevOff = state.permOff[k];
+ if (v) { state.permSm[k] = v; delete state.permOff[k]; } else { delete state.permSm[k]; if (state.sharedPermSm[k]) state.permOff[k] = true; }
+ store.set('stockrec.permsm.v1', state.permSm); store.set('stockrec.permoff.v1', state.permOff); recompute();
+ if (msg) toast(msg, { a: 'permsmUndo', k, v: { prevLocal, prevOff } });
+}
+const ck = (set, v, g) => `<td class="ck"><input type="checkbox" class="pick" data-set="${set}" data-v="${esc(v)}"${g != null ? ` data-g="${g}"` : ''}${state.sel[set].has(v) ? ' checked' : ''} aria-label="선택"></td>`;
+const ckAll = set => `<th class="ck"><input type="checkbox" class="pickAll" data-set="${set}" aria-label="모두 선택"></th>`;
+function updBulk(){ document.querySelectorAll('.bulk').forEach(b => { const set = b.dataset.bulk;
+ const vis = new Set([...document.querySelectorAll(`.pick[data-set="${set}"]`)].map(x => x.dataset.v));
+ for (const v of [...state.sel[set]]) if (!vis.has(v)) state.sel[set].delete(v);
+ const n = state.sel[set].size; b.querySelector('span').textContent = n; b.disabled = !n; }); }
+function permSmAdd(keys){
+ const idx = smIndex(); let n = 0;
+ for (const k of keys) { const r = idx.get(k); const old = state.permSm[k];
+  state.permSm[k] = r ? { t: Date.now(), b: r.barcode, n: r.name + ' · ' + r.opt } : (old || { t: Date.now(), b: k, n: '' }); delete state.permOff[k]; n++; }
+ store.set('stockrec.permsm.v1', state.permSm); store.set('stockrec.permoff.v1', state.permOff); return n;
+}
+function permSmRemove(keys){ for (const k of keys) { delete state.permSm[k]; if (state.sharedPermSm[k]) state.permOff[k] = true; }
+ store.set('stockrec.permsm.v1', state.permSm); store.set('stockrec.permoff.v1', state.permOff); return keys.length; }
+function permChAdd(ids){
+ for (const id of ids) { rememberName(id); if (state.manual[id] !== '영구제외') state.permPrev[id] = { prev: state.manual[id] ?? null, t: Date.now() }; state.manual[id] = '영구제외'; }
+ store.set('stockrec.manual.v2', state.manual); store.set('stockrec.permprev.v1', state.permPrev); return ids.length;
+}
+function permChRestore(ids){
+ for (const id of ids) { const p = state.permPrev[id];
+  if (p && p.prev != null && p.prev !== '영구제외') state.manual[id] = p.prev;
+  else if (state.shared[id] && state.shared[id].b === '영구제외') state.manual[id] = '자동';
+  else delete state.manual[id];
+  delete state.permPrev[id]; }
+ store.set('stockrec.manual.v2', state.manual); store.set('stockrec.permprev.v1', state.permPrev); return ids.length;
+}
+function runBulk(set, vals){
+ if (!vals.length) return;
+ let n, msg;
+ if (set === 'mis' || set === 'ign') { n = permSmAdd(vals); msg = `셀메이트 옵션 ${n}개를 영구 제외했습니다 — 영구 제외 탭에서 복구할 수 있습니다`; }
+ else if (set === 'map' || set === 'ex') { n = permChAdd(vals); msg = `판매처 상품 ${n}건을 영구 제외했습니다 — 영구 제외 탭에서 복구할 수 있습니다`; }
+ else if (set === 'psm') { n = permSmRemove(vals); msg = `셀메이트 옵션 ${n}개를 복구했습니다`; }
+ else { n = permChRestore(vals); msg = `판매처 상품 ${n}건을 복구했습니다`; }
+ vals.forEach(v => state.sel[set].delete(v)); recompute(); toast(msg);
+}
+function renderPerm(chRows, idx){
+ const all = permSmAll(), sm = Object.entries(all).sort((a, b) => (b[1].t || 0) - (a[1].t || 0));
+ const day = t => t ? new Date(t).toLocaleDateString('ko-KR') : '공유 목록';
+ $('tPermSm').innerHTML = sm.length ? `<div class="scroll"><table><thead><tr>${ckAll('psm')}<th>셀메이트 상품 / 옵션 / 바코드</th><th>제외한 날</th><th></th></tr></thead><tbody>${sm.map(([k, v]) =>
+  `<tr>${ck('psm', k)}<td><div class="nm">${esc(v.n || '')}</div><div class="bc">${esc(v.b || k)}</div></td><td class="op2">${esc(day(v.t))}</td><td><button class="btn mini" data-unpermsm="${esc(k)}">복구</button></td></tr>`).join('')}</tbody></table></div>`
+  : '<div class="empty">영구 제외한 셀메이트 옵션이 없습니다.</div>';
+ const q = $('qPerm').value.trim().toUpperCase();
+ const last = {}; for (const [k, v] of Object.entries(state.permPrev)) last[k] = v.t;
+ const rows = chRows.filter(r => !q || (r.k + ' ' + r.n).toUpperCase().includes(q)).sort((a, b) => (last[b.k] || 0) - (last[a.k] || 0));
+ $('tPermCh').innerHTML = rows.length ? `<p class="note">${fmt(chRows.length)}건${rows.length !== chRows.length ? ` · 검색 결과 ${fmt(rows.length)}건` : ''}</p><div class="scroll"><table><thead><tr>${ckAll('pch')}<th>판매처</th><th>판매처 상품 / 옵션 · 키</th><th>제외한 날</th><th></th></tr></thead><tbody>${rows.slice(0, 300).map(r =>
+  `<tr>${ck('pch', r.k)}<td>${esc(r.ch)}</td><td><div class="nm">${esc(r.n || '(이름 정보 없음)')}</div><div class="bc">${esc(r.k)}</div></td><td class="op2">${esc(last[r.k] ? new Date(last[r.k]).toLocaleDateString('ko-KR') : '공유 목록')}</td><td><button class="btn mini" data-unpermch="${esc(r.k)}">복구</button></td></tr>`).join('')}</tbody></table></div>`
+  : '<div class="empty">영구 제외한 판매처 상품이 없습니다.</div>';
+ $('cPerm').textContent = fmt(sm.length + chRows.length);
+}
+function restore(id){
+ const s = state.shared[id], l = state.learned[id];
+ const fallbackOk = (l && l !== '제외') || (s && s.b && s.b !== '제외');
+ if (state.manual[id] === '제외' && fallbackOk) setManual(id, null, '복구했습니다 — 원래 연결로 돌아갔습니다');
+ else setManual(id, '자동', '복구했습니다 — 자동 규칙으로 찾고, 못 찾으면 매핑 검토 탭 미매핑에 나타납니다');
+}
+function renderManage(){ setTimeout(updBulk, 0);
+ const idx = smIndex(), now = new Date();
+ const tm = t => { const d = new Date(t); const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); return d.toDateString() === now.toDateString() ? '오늘 ' + hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm; };
+ const H = state.hist.slice(0, 100);
+ $('tHist').innerHTML = H.length ? `<div class="scroll"><table><thead><tr><th>시간</th><th>판매처 상품 / 옵션</th><th>변경 전</th><th>변경 후</th><th></th></tr></thead><tbody>${H.map((h, i) =>
+  `<tr class="${h.undone ? 'hist-undone' : ''}"><td style="white-space:nowrap">${esc(tm(h.t))}<div class="op2">${h.kind === 'learned' ? '누적 삭제' : '수동'}</div></td><td><div class="nm">${esc(nameOf(h.id))}</div><div class="bc">${esc(h.id)}</div></td><td class="chg">${valHtml(h.from, idx, h.kind)}</td><td class="chg">${valHtml(h.to, idx, h.kind)}</td>
+  <td>${h.undone ? '<span class="op2">되돌림</span>' : `<button class="btn mini" data-undo="${i}">되돌리기</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">아직 작업 이력이 없습니다.</div>';
+
+ const keys = new Set([...Object.keys(state.shared), ...Object.keys(state.learned), ...Object.keys(state.manual)]);
+ const last = {}; state.hist.forEach(h => { if (!last[h.id]) last[h.id] = h.t; });
+ const f = $('fMan').value, ch = $('cMan').value, q = $('qMan').value.trim().toUpperCase();
+ const allRows = [...keys].map(k => {
+  const m = state.manual[k], l = state.learned[k], s = state.shared[k];
+  const src = m != null ? 'manual' : l != null ? 'learned' : 'shared';
+  const v = m != null ? m : l != null ? l : s.b;
+  const under = m != null ? (l != null ? ['누적', l] : s ? ['공유', s.b] : null) : (l != null && s ? ['공유', s.b] : null);
+  const stale = !['제외','자동','해제'].includes(v) && state.R && !idx.has(String(v).replace(/[^0-9A-Za-z]/g, '').toUpperCase());
+  return { k, ch: k.slice(0, k.indexOf('|')), src, v, under, rev: src === 'shared' && s && s.r, stale, t: last[k] || 0, n: nameOf(k) };
+ });
+ renderExcluded(allRows.filter(r => r.v === '제외'), idx);
+ renderPerm(allRows.filter(r => r.v === '영구제외'), idx);
+ let rows = allRows.filter(r => r.v !== '제외' && r.v !== '영구제외' && (!ch || r.ch === ch) && (!q || (r.k + ' ' + r.n + ' ' + r.v).toUpperCase().includes(q)) &&
+  (!f || (f === 'rel' ? r.v === '해제' : f === 'rev' ? r.rev : f === 'stale' ? r.stale : r.src === f)));
+ rows.sort((a, b) => b.t - a.t || ({ manual: 0, learned: 1, shared: 2 }[a.src] - { manual: 0, learned: 1, shared: 2 }[b.src]) || a.k.localeCompare(b.k));
+ $('cMg').textContent = fmt(allRows.filter(r => r.v !== '영구제외').length);
+ rows.sort((a, b) => b.t - a.t || 0);
+ const total = rows.length; rows = rows.slice(0, 300);
+ const SRC = { manual: '수동', learned: '누적', shared: '공유' };
+ $('tMan').innerHTML = total ? `<p class="note">${fmt(total)}건${total > 300 ? ' 중 최근·우선순위 300건 표시 — 검색으로 좁혀 보세요' : ''}</p><div class="scroll"><table><thead><tr><th>출처</th><th>판매처 상품 / 옵션 · 키</th><th>연결된 셀메이트</th><th>수정</th></tr></thead><tbody>${rows.map(r =>
+  `<tr class="${r.stale ? 'bad' : ''}${r.rev ? ' rev' : ''}"><td><span class="srcTag s-${r.src}">${SRC[r.src]}</span>${r.rev ? '<div class="tag r">확인 필요</div>' : ''}</td>
+  <td><div class="nm">${esc(r.n || '(이름 정보 없음)')}</div><div class="bc">${esc(r.k)}</div></td>
+  <td class="chg">${valHtml(r.v, idx)}${r.under ? `<div class="op2" style="margin-top:4px">원래 ${esc(r.under[0])}값: ${esc(shortLabel(r.under[1], idx))}</div>` : ''}</td>
+  <td><div class="mapcell"><input class="mapin manin" list="smList" placeholder="${state.R ? '다른 셀메이트 옵션 검색' : '바코드 직접 입력'}" data-id="${esc(r.k)}" aria-label="셀메이트 옵션 다시 지정">
+  ${r.v === '해제' ? `<a class="btn mini" href="#mapping" style="display:inline-flex;align-items:center;text-decoration:none">매핑 검토로</a><button class="btn mini" data-un="${esc(r.k)}">해제 취소</button>`
+   : `${r.src === 'shared' && r.rev ? `<button class="btn mini" data-ok="${esc(r.k)}" data-sm="${esc(r.v)}">맞음</button>` : ''}<button class="btn mini" data-rel="${esc(r.k)}">매핑 해제</button>`}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">조건에 맞는 매핑이 없습니다.</div>';
+}
+function mergedEntries(){
+ const names = {}; (state.R ? state.R.lines : []).forEach(l => names[l.id] = l.name + ' / ' + l.opt);
+ const out = {};
+ for (const [k, e] of Object.entries(state.shared)) out[k] = { ...e };
+ for (const [k, b] of Object.entries(state.learned)) out[k] = { b, n: (out[k] && out[k].n) || names[k] || '' };
+ for (const [k, b] of Object.entries(state.manual)) { if (b === '자동' || b === '해제') { delete out[k]; continue; } out[k] = { b, n: (out[k] && out[k].n) || names[k] || state.names[k] || '' }; }
+ for (const k in out) { if (!out[k].n && names[k]) out[k].n = names[k]; if (!out[k].r) delete out[k].r;
+  const c = out[k].b !== '제외' && state.smNames[nb(out[k].b)]; if (c) out[k].s = c[0] + ' · ' + c[1]; }
+ return out;
+}
+function exportJson(){
+ const e = mergedEntries(), keys = Object.keys(e);
+ const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+ return '{\n"version": 1,\n"updated": "' + day + '",\n"note": "판매처 키 → 셀메이트 바코드. b=\\"제외\\"는 대조 제외, \\"영구제외\\"는 영구 제외, r=1은 확인 필요(추정 매핑).",\n"entries": {\n' +
+  keys.map(k => JSON.stringify(k) + ': ' + JSON.stringify(e[k])).join(',\n') + '\n},\n"permSm": [\n' +
+  Object.values(permSmAll()).map(v => JSON.stringify({ b: v.b, n: v.n, t: v.t || undefined })).join(',\n') + '\n]\n}\n';
+}
+function download(name, text){
+ try { const u = URL.createObjectURL(new Blob([text], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); toast('mapping.json을 내려받았습니다 (막혔다면 백업 칸에서 복사하세요)'); }
+ catch(e) { copyText(text); }
+}
+document.addEventListener('change', e => {
+ const x = e.target;
+ if (x.matches('.pick')) { const s = state.sel[x.dataset.set]; x.checked ? s.add(x.dataset.v) : s.delete(x.dataset.v); updBulk(); return; }
+ if (x.matches('.pickAll, .pickGrp')) { const tb = x.closest('table'), s = state.sel[x.dataset.set];
+  tb.querySelectorAll(`.pick[data-set="${x.dataset.set}"]` + (x.matches('.pickGrp') ? `[data-g="${x.dataset.g}"]` : '')).forEach(c => { c.checked = x.checked; x.checked ? s.add(c.dataset.v) : s.delete(c.dataset.v); });
+  if (x.matches('.pickAll')) tb.querySelectorAll('.pickGrp').forEach(g => g.checked = x.checked);
+  updBulk(); return; }
+ if (e.target.matches('.mapin')) { const v = e.target.value.trim(), m = /^(.+?) \| /.exec(v); const bc = m ? m[1] : /^[A-Za-z0-9][A-Za-z0-9-]{4,}$/.test(v) ? v : ''; if (bc) { const id = e.target.dataset.id; setTimeout(() => setManual(id, bc, '바코드 기준으로 저장했습니다'), 0); } }
+ if (e.target.id === 'learnOn') { store.set('stockrec.learnOn', e.target.checked); recompute(); } });
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+ if (b.dataset.ign) { const r = state.R.master[+b.dataset.r]; setIgnore(b.dataset.ign, { t: Date.now(), diff: r.diff, n: r.name + ' · ' + r.opt }, '안 봐도 됨으로 숨겼습니다', true); }
+ else if (b.dataset.unign) { const prev = state.ignore[b.dataset.unign]; setIgnore(b.dataset.unign, null, '불일치 목록으로 복구했습니다'); toast('불일치 목록으로 복구했습니다', { a: 'reign', k: b.dataset.unign, v: prev }); }
+ else if (b.dataset.tact === 'permsmUndo') { $('toast').classList.remove('on', 'undo'); const k = b.dataset.tk, p0 = toast.payload;
+  if (p0.prevLocal) state.permSm[k] = p0.prevLocal; else delete state.permSm[k]; if (p0.prevOff) state.permOff[k] = true; else delete state.permOff[k];
+  store.set('stockrec.permsm.v1', state.permSm); store.set('stockrec.permoff.v1', state.permOff); recompute(); toast('되돌렸습니다'); }
+ else if (b.dataset.tact) { $('toast').classList.remove('on', 'undo'); const k = b.dataset.tk;
+  if (b.dataset.tact === 'unign') setIgnore(k, null, '되돌렸습니다'); else setIgnore(k, toast.payload, '되돌렸습니다'); }
+ else if (b.dataset.undo != null) { const i = +b.dataset.undo; $('toast').classList.remove('on', 'undo'); undo(i); }
+ else if (b.dataset.ok) { if (b.dataset.sm) setManual(b.dataset.ok, b.dataset.sm, '매핑을 확정했습니다'); }
+ else if (b.dataset.ex) setManual(b.dataset.ex, '제외', '대조에서 제외했습니다');
+ else if (b.dataset.un) setManual(b.dataset.un, null, '수동 지정을 해제했습니다');
+ else if (b.dataset.dl) delLearned(b.dataset.dl, '누적 매핑을 삭제했습니다');
+ else if (b.dataset.auto) setManual(b.dataset.auto, '자동', '공유값 대신 자동 규칙을 씁니다');
+ else if (b.dataset.rest) restore(b.dataset.rest);
+ else if (b.dataset.permch) runBulk('map', [b.dataset.permch]);
+ else if (b.dataset.unpermch) runBulk('pch', [b.dataset.unpermch]);
+ else if (b.dataset.permsm) runBulk('mis', [b.dataset.permsm]);
+ else if (b.dataset.unpermsm) runBulk('psm', [b.dataset.unpermsm]);
+ else if (b.dataset.bulk) runBulk(b.dataset.bulk, [...state.sel[b.dataset.bulk]]);
+ else if (b.dataset.rel) setManual(b.dataset.rel, '해제', '매핑을 해제했습니다 — 매핑 검토 탭에서 다시 지정하세요');
+ else if (b.dataset.copy) copyTable(b.dataset.copy);
+ else if (b.id === 'resetAll') { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = '전체 초기화'; resetAll(); } else { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 초기화'; setTimeout(() => { delete b.dataset.sure; b.textContent = '전체 초기화'; }, 4000); } }
+ else if (b.id === 'mapCopy') copyText($('mapJson').value);
+ else if (b.id === 'mapLoad') { try { const j = JSON.parse($('mapJson').value || '{}'), en = j.entries || j; let n = 0;
+   for (const [k, v] of Object.entries(en)) { const bc = typeof v === 'string' ? v : v && v.b; if (bc && !(state.shared[k] && state.shared[k].b === bc)) { state.manual[k] = bc; n++; } }
+   store.set('stockrec.manual.v2', state.manual); recompute(); toast(`${n}건을 수동 매핑으로 불러왔습니다`); } catch(err) { toast('형식이 올바르지 않습니다'); } }
+ else if (b.id === 'mapDown') download('mapping.json', exportJson());
+ else if (b.id === 'mapExcel') { const e = mergedEntries(); copyText(['판매처\t판매처 키\t셀메이트 바코드'].concat(Object.entries(e).map(([k, v]) => { const i = k.indexOf('|'); return [k.slice(0, i), k.slice(i + 1), v.b].join('\t'); })).join('\n')); }
+ else if (b.id === 'histClear') { if (!state.hist.length) { toast('지울 작업 이력이 없습니다'); return; }
+  if (b.dataset.sure) { delete b.dataset.sure; b.textContent = '최근 작업 모두 지우기'; const n = state.hist.length; state.hist = []; store.set('stockrec.hist.v1', []); renderManage(); toast(`최근 작업 ${n}건을 지웠습니다`); }
+  else { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 모두 지웁니다'; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = '최근 작업 모두 지우기'; } }, 4000); } }
+ else if (b.id === 'learnClear') { state.learned = {}; store.set('stockrec.learned.v1', {}); recompute(); toast('자동 누적을 비웠습니다'); }
+ else if (b.id === 'mapClear') { if (b.dataset.sure) { state.manual = {}; store.set('stockrec.manual.v2', {}); delete b.dataset.sure; b.textContent = '수동 매핑 전체 초기화'; recompute(); toast('초기화했습니다'); } else { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 초기화'; } }
+});
+function resetAll(){
+ state.data = {}; state.files = {}; state.err = {};
+ document.querySelectorAll('input[type=file]').forEach(i => i.value = '');
+ ['qAll','qMis','qMap'].forEach(id => $(id).value = ''); ['fAll','fMis','cMapCh'].forEach(id => $(id).value = ''); $('fMap').value = 'todo';
+ for (const s of SLOTS) $('q-' + s.k).textContent = '—';
+ recompute(); toast('업로드 파일과 결과를 초기화했습니다');
+}
+function copyText(t){ (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('복사했습니다 — 엑셀에 붙여넣으세요'), () => { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); toast('복사했습니다'); } catch(e) { toast('복사가 막혔습니다'); } a.remove(); }); }
+const baseName = n => String(n).replace(/^\s*(\[[^\]]*\]\s*)+/, '').replace(/\s*\([^()]*\)\s*$/, '').trim();
+function misList(bad){
+ const fm = $('fMis').value, qm = $('qMis').value.trim().toUpperCase(), d = $('dMis').value, mode = $('sMis').value;
+ const rows = bad.filter(r => (!fm || cause(r)[0] === fm) && (!d || (d === 'plus' ? r.diff > 0 : r.diff < 0)) && (!qm || (r.name + ' ' + r.opt + ' ' + r.barcode).toUpperCase().includes(qm)));
+ if (mode === 'opt') return { rows: rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)), groups: null };
+ const m = new Map();
+ rows.forEach(r => { const k = baseName(r.name).toUpperCase(); if (!m.has(k)) m.set(k, { name: baseName(r.name), rows: [], plus: 0, minus: 0 }); const g = m.get(k); g.rows.push(r); if (r.diff > 0) g.plus += r.diff; else g.minus += r.diff; });
+ const groups = [...m.values()];
+ groups.forEach(g => g.rows.sort((a, b) => a.name.localeCompare(b.name) || a.opt.localeCompare(b.opt, 'ko', { numeric: true })));
+ groups.sort(mode === 'grpName' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => (b.plus - b.minus) - (a.plus - a.minus) || a.name.localeCompare(b.name));
+ return { rows: groups.flatMap(g => g.rows), groups };
+}
+function copyTable(which){
+ const R = state.R; if (!R) return;
+ const rows = which === 'mis' ? misList(R.master.filter(r => r.diff !== 0 && !noteOf(r) && !isIgn(r))).rows : rowsAll();
+ const head = ['상품(묶음)','상품명','옵션명','바코드','셀메이트 가용','cafe24','컬리','W컨셉','그로잉 본사','판매처 합계','차이'].concat(which === 'mis' ? ['원인','조치'] : ['판정']);
+ const body = rows.map(r => [baseName(r.name), r.name, r.opt, r.barcode, r.qty, r.c24, r.ku, r.w, r.gs, r.sum, r.diff].concat(which === 'mis' ? cause(r) : [r.diff ? '불일치' : '일치']).map(v => String(v).replace(/\t|\n/g, ' ')).join('\t'));
+ copyText([head.join('\t')].concat(body).join('\n'));
+}
+['qAll','fAll','qMis','fMis','dMis','sMis'].forEach(id => $(id).addEventListener('input', render));
+['fMap','cMapCh','qMap'].forEach(id => $(id).addEventListener('input', renderMap));
+['fMan','cMan','qMan','qEx','cEx','qPerm'].forEach(id => $(id).addEventListener('input', renderManage));
+
+function route(){ const v = (location.hash || '#all').slice(1); const ok = ['all','mismatch','mapping','manage','perm'].includes(v) ? v : 'all';
+ document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + ok));
+ document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === ok)); }
+function measure(){ const nav = document.querySelector('nav.tabs'), tl = document.querySelector('.view.on .tools');
+ document.documentElement.style.setProperty('--navH', nav.offsetHeight + 'px');
+ document.documentElement.style.setProperty('--toolsH', (tl ? tl.offsetHeight : 0) + 'px'); }
+addEventListener('hashchange', () => { route(); measure(); }); route();
+const ro = new ResizeObserver(measure); ro.observe(document.querySelector('nav.tabs')); document.querySelectorAll('.view .tools').forEach(x => ro.observe(x)); measure();
+if (typeof XLSX === 'undefined') $('status').textContent = '엑셀 읽기 라이브러리를 불러오지 못했습니다. 새로고침해 주세요.';
+$('learnOn').checked = store.get('stockrec.learnOn', true);
+recompute();
+fetch('mapping.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => {
+ state.shared = j.entries || {};
+ (j.permSm || []).forEach(v => { if (v && v.b) state.sharedPermSm[nb(v.b)] = { b: v.b, n: v.n || '', t: v.t || 0 }; });
+ for (const e of Object.values(state.shared)) if (e.s && e.b && !state.smNames[nb(e.b)]) { const i = e.s.lastIndexOf(' · '); state.smNames[nb(e.b)] = i > 0 ? [e.s.slice(0, i), e.s.slice(i + 3)] : [e.s, '']; } state.sharedMsg = `공유 매핑표 ${j.updated || ''} 기준`; recompute();
+}).catch(() => { state.sharedMsg = '공유 매핑표(mapping.json)를 찾지 못해 자동 규칙만 사용합니다'; recompute(); });
+}
+</script>
+</body>
+</html>
