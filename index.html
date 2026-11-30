@@ -5,43 +5,44 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>재고 대조 대시보드</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 물류 실무 도구 — 담담하고 정확하게, 숫자가 먼저
    IDEA: 재고 수불부의 등식 한 줄. 업로드 카드 5장이 곧 "셀메이트 = cafe24 + 컬리 + W컨셉 + 그로잉"의 항
    PICTURE: 초록 띠 위의 등식(업로드 슬롯) + 불일치 건수 큰 숫자
-   COLOUR and TYPE: 흰 바탕, 잉크 #0b0b10, 신호 초록 #00a862, 불일치는 적색; Space Grotesk 숫자 + Noto Sans KR
+   COLOUR and TYPE: 크림 바탕 #faf9f5, 잉크 #141413, 코랄 #cc785c 강조, 어두운 등식 띠 #181715, 불일치는 적색; Noto Sans KR 단일 서체
    LAYOUT: 등식 띠 → 요약 수치 한 줄 → 탭(전체 대조 / 불일치 / 매핑 검토) → 표 */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f3ec);--mute:light-dark(#5b6168,#9fb2a7);
---line:light-dark(#e3e6e8,#1f3229);--green:#00a862;--mist:light-dark(#eafaf2,#0d2419);--band:light-dark(#00a862,#0b3a24);--bandInk:#fff;
---red:light-dark(#d1343a,#ff7b7f);--redBg:light-dark(#fdecec,#3a1416);--amber:light-dark(#a16207,#f5c46b);--amberBg:light-dark(#fff6e0,#33270d);--card:light-dark(#fff,#0c1d15)}
+:root{color-scheme:light dark;--bg:light-dark(#faf9f5,#181715);--ink:light-dark(#141413,#faf9f5);--mute:light-dark(#6c6a64,#a09d96);
+--line:light-dark(#e6dfd8,#3d3d3a);--green:#cc785c;--teal:#5db8a6;--mist:light-dark(#f5f0e8,#252320);--band:light-dark(#181715,#252320);--bandInk:#faf9f5;
+--red:light-dark(#b3372f,#ee8d82);--redBg:light-dark(#f8e3dd,#3b211c);--amber:#e8a55a;--amberBg:light-dark(#fbeeda,#352a1b);--card:light-dark(#faf9f5,#252320)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
-.num,.k b,td.n,th.n{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums}
+.num,.k b,td.n,th.n{font-family:"Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums}
 .band{padding:clamp(20px,3.5vw,48px) max(4vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-h1{font:600 clamp(28px,4vw,44px)/1.08 "Space Grotesk","Noto Sans KR",sans-serif;margin:0 0 6px;text-wrap:balance}
+h1{font:600 clamp(28px,4vw,44px)/1.08 "Noto Sans KR",sans-serif;margin:0 0 6px;text-wrap:balance}
 .sub{color:var(--mute);margin:0;font-size:15px}
 .eq{background:var(--band);color:var(--bandInk)}
 .terms{display:grid;grid-template-columns:minmax(0,1.25fr) 28px repeat(4,minmax(0,1fr) 22px);align-items:stretch;gap:8px}
-.terms>.op{display:flex;align-items:center;justify-content:center;font:600 26px "Space Grotesk";opacity:.85}
+.terms>.op{display:flex;align-items:center;justify-content:center;font:600 26px "Noto Sans KR";opacity:.85}
 .terms>.op:last-child{display:none}
-.slot{position:relative;background:rgba(255,255,255,.12);border:1.5px dashed rgba(255,255,255,.55);border-radius:14px;padding:14px 14px 12px;cursor:pointer;transition:background .15s}
-.slot:hover,.slot.drag{background:rgba(255,255,255,.22)}
-.slot.ok{border-style:solid;background:rgba(255,255,255,.16)}
-.slot.err{border-color:#ffd2d2;background:rgba(160,20,30,.35)}
+.slot{position:relative;background:rgba(250,249,245,.07);border:1.5px dashed rgba(250,249,245,.4);border-radius:14px;padding:14px 14px 12px;cursor:pointer;transition:background .15s}
+.slot:hover,.slot.drag{background:rgba(250,249,245,.16)}
+.slot.ok{border-style:solid;border-color:var(--teal);background:rgba(250,249,245,.1)}
+.slot.err{border-color:#ee8d82;background:rgba(179,55,47,.35)}
 .slot input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .slot .t{font-weight:700;font-size:15px}.slot .h{font-size:13px;opacity:.85;line-height:1.35;margin-top:2px}
-.slot .q{font:600 clamp(22px,2.6vw,30px)/1.1 "Space Grotesk";margin-top:10px}
+.slot .q{font:600 clamp(22px,2.6vw,30px)/1.1 "Noto Sans KR";margin-top:10px}
 .slot .f{font-size:13px;opacity:.9;margin-top:4px;overflow-wrap:anywhere}
-.slot.base{background:rgba(0,0,0,.14)}
+.slot.base{background:rgba(204,120,92,.2);border-color:rgba(204,120,92,.75)}
 .eqfoot{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:16px;font-size:14px}
 .btn{font:500 15px "Noto Sans KR";min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-.btn:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7cd8ad;outline-offset:2px}
-.eq .btn{background:#fff;color:#064d2e;border:0}
+.btn:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.eq .btn{background:#cc785c;color:#141413;border:0;font-weight:600}.eq .btn:active{background:#a9583e;color:#faf9f5}
+.eq .btn.ghost{background:transparent;color:inherit;border:1px solid currentColor;font-weight:500}
 .btn.ghost{background:transparent;color:inherit;border:1px solid currentColor}
-.exin{flex:1 1 280px;font:15px "Noto Sans KR";min-height:44px;padding:0 12px;border-radius:10px;border:0;background:rgba(255,255,255,.95);color:#0b0b10}
+.exin{flex:1 1 280px;font:15px "Noto Sans KR";min-height:44px;padding:0 12px;border-radius:10px;border:0;background:#faf9f5;color:#141413}
 .noteIn{width:100%;min-width:160px;font:14px "Noto Sans KR";min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin-top:6px}
 tr.known td{background:var(--amberBg)}
 .eq label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
@@ -53,7 +54,7 @@ tr.known td{background:var(--amberBg)}
 nav.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
 nav.tabs a{flex:none;padding:14px 16px;color:var(--mute);text-decoration:none;font-weight:500;border-bottom:3px solid transparent;min-height:44px}
 nav.tabs a.on{color:var(--ink);border-color:var(--green)}
-nav.tabs a em{font-style:normal;font-family:"Space Grotesk";background:var(--mist);color:var(--ink);border-radius:20px;padding:1px 8px;margin-inline-start:6px;font-size:13px}
+nav.tabs a em{font-style:normal;font-family:"Noto Sans KR";background:var(--mist);color:var(--ink);border-radius:20px;padding:1px 8px;margin-inline-start:6px;font-size:13px}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 6px;padding:12px 0;position:sticky;top:var(--navH,50px);background:var(--bg);z-index:3}
 .view .tools:first-child{box-shadow:0 1px 0 var(--line)}
 .tools input[type=search],.tools select,.mapin{font:16px "Noto Sans KR";min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
@@ -67,24 +68,24 @@ th{position:sticky;top:0;background:var(--mist);box-shadow:0 1px 0 var(--line);f
 td.n,th.n{text-align:right;white-space:nowrap}
 tr.bad td{background:var(--redBg)}tr.bad td.d{color:var(--red);font-weight:600}
 tr.rev td:first-child{box-shadow:inset 4px 0 var(--amber)}
-.nm{font-weight:500}.op2{color:var(--mute);font-size:13px}.bc{color:var(--mute);font-size:12px;font-family:"Space Grotesk"}
+.nm{font-weight:500}.op2{color:var(--mute);font-size:13px}.bc{color:var(--mute);font-size:12px;font-family:"Noto Sans KR"}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:1px 7px;margin:2px 4px 0 0;white-space:nowrap;background:var(--mist)}
-.tag.r{background:var(--amberBg);color:var(--amber)}.tag.x{background:var(--redBg);color:var(--red)}
+.tag.r{background:var(--amber);color:#141413}.tag.x{background:var(--redBg);color:var(--red)}
 .cause{font-size:13px}.cause b{display:block;font-weight:500}.cause span{color:var(--mute)}
-h2{font:600 22px/1.2 "Space Grotesk","Noto Sans KR";margin:28px 0 4px}
+h2{font:600 22px/1.2 "Noto Sans KR";margin:28px 0 4px}
 .note{color:var(--mute);font-size:14px;margin:0 0 10px}
 .empty{padding:40px 16px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px}
 .mapbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0 6px;background:var(--mist)}
-.mapstat{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px}.mapstat b{font-family:"Space Grotesk";font-size:20px;margin-inline-end:4px}
+.mapstat{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px}.mapstat b{font-family:"Noto Sans KR";font-size:20px;margin-inline-end:4px}
 .chk2{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}.chk2 input{width:20px;height:20px;accent-color:var(--green)}
 .mapcell{display:flex;gap:6px;flex-wrap:wrap}.mapin{min-width:220px;flex:1;font-size:14px;min-height:40px}
 .mini{min-height:40px;padding:0 10px;font-size:13px}
-textarea{width:100%;min-height:120px;font:13px "Space Grotesk",monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink)}
+textarea{width:100%;min-height:120px;font:13px "Noto Sans KR",monospace;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);color:var(--ink)}
 details{margin-top:24px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-weight:500;min-height:32px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}.toast.undo{pointer-events:auto;display:flex;gap:12px;align-items:center}
 .toast button{font:600 14px "Noto Sans KR";background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;min-height:34px;padding:0 10px;cursor:pointer}
-.srcTag{font-size:12px;border-radius:6px;padding:1px 7px;white-space:nowrap}.s-manual{background:#dbeafe;color:#1e40af}.s-learned{background:var(--mist)}.s-shared{background:light-dark(#eef0f2,#1c2a23)}
+.srcTag{font-size:12px;border-radius:6px;padding:1px 7px;white-space:nowrap}.s-manual{background:var(--teal);color:#141413}.s-learned{background:var(--mist)}.s-shared{background:light-dark(#efe9de,#3d3d3a)}
 .grp td{background:var(--mist)!important;border-top:2px solid var(--line);padding-top:12px}.grp .gname{font-weight:700;font-size:15px}.grp .gsum{font-size:13px;color:var(--mute);margin-inline-start:10px}
 .gp{color:var(--red);font-weight:600}.gm{color:var(--red);font-weight:600}
 tr.ign td{opacity:.55}tr.ign td:last-child{opacity:1}.ignb{margin-top:6px}
@@ -102,7 +103,7 @@ td.ck,th.ck{width:38px;text-align:center;padding-inline:6px}td.ck input,th.ck in
 <header class="band eq">
  <div class="wrap">
   <h1>셀메이트 기본창고 재고 대조</h1>
-  <p class="sub" style="color:#e4fff1;margin-bottom:18px">셀메이트 가용재고(AT열) = cafe24 + 컬리 + W컨셉 + 그로잉세일즈 본사 — 파일 5개를 각 칸에 올리면 바로 대조합니다.</p>
+  <p class="sub" style="color:#a09d96;margin-bottom:18px">셀메이트 가용재고(AT열) = cafe24 + 컬리 + W컨셉 + 그로잉세일즈 본사 — 파일 5개를 각 칸에 올리면 바로 대조합니다.</p>
   <div class="terms" id="terms"></div>
   <div class="eqfoot">
    <label class="btn" style="display:inline-flex;align-items:center;position:relative;overflow:hidden">파일 한꺼번에 올리기<input id="multi" type="file" multiple accept=".csv,.xlsx,.xls" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>
